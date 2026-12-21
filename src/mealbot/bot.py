@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from mealbot.config import Settings
+from mealbot.diagnostics import ErrorBuffer, Redactor
 from mealbot.importer.template import TemplateError
 from mealbot.mealie.client import MealieClient, MealieError, version_is_tested
 from mealbot.state import State
@@ -40,7 +42,7 @@ class ChannelTree(app_commands.CommandTree):
             return
         else:
             log.exception("Command failed", exc_info=original)
-            message = "⚠️ Something went wrong. The details are in the bot's log."
+            message = "⚠️ Something went wrong. Run `/diag` and I'll DM you the details."
         if interaction.response.is_done():
             await interaction.followup.send(message, ephemeral=True)
         else:
@@ -55,6 +57,10 @@ class MealBot(commands.Bot):
         self.mealie = MealieClient(settings.mealie_url, settings.mealie_token)
         self.state = State(settings.db_path, settings.default_servings)
         self.plan_sessions: dict[int, PlanSession] = {}
+        self.started_at = time.monotonic()
+        self.redact = Redactor([settings.discord_token, settings.mealie_token])
+        self.error_buffer = ErrorBuffer(self.redact)
+        logging.getLogger().addHandler(self.error_buffer)
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(CheckSelect, ListButton, MakeListButton)
@@ -78,6 +84,7 @@ class MealBot(commands.Bot):
         log.info("Logged in as %s", self.user)
 
     async def close(self) -> None:
+        logging.getLogger().removeHandler(self.error_buffer)
         await self.mealie.aclose()
         self.state.close()
         await super().close()

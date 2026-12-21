@@ -16,7 +16,7 @@ Mealie stores everything: recipes, ratings, notes, meal plans, shopping lists an
 | `/list make [rebuild]` | Build the week's shopping list from the plan (scaled, merged, staples skipped) |
 | `/list show` · `add-recipe` · `remove-recipe` · `clear-checked` | Shopping list; tick items in the message's menu |
 | `/staples add` · `remove` · `list` | Foods you always have, which are left off lists |
-| `/help` · `/status` | Help and connection check |
+| `/help` · `/status` · `/diag` | Help, connection check, and a DMed diagnostic report |
 
 Plans pick from saved recipes only. They avoid repeats within the week, use recipes made or planned in the last 14 days only after fresh ones run out, and slightly favour higher ratings.
 

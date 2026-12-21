@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from mealbot.cogs.common import bot_of
+from mealbot.diagnostics import build_report
 from mealbot.importer.template import CHATBOT_PROMPT
 from mealbot.mealie.client import MealieError, version_is_tested
 
@@ -30,6 +31,7 @@ HELP = """\
 `/staples add food` · `/staples remove food` · `/staples list`
 
 `/status` — check the connection to Mealie
+`/diag` — DMs you diagnostics to paste when asking for help
 
 Commands that take a week act on next week if it's already planned, otherwise this week.
 """
@@ -82,6 +84,26 @@ class General(commands.Cog):
         await interaction.followup.send(
             f"✅ Connected to Mealie {about['version']}{warn} as **{me.get('username')}**, household "
             f"**{me.get('household')}**. {'Recipes found.' if recipes else 'No recipes yet.'}")
+
+    @app_commands.command(description="DM me a diagnostic report to paste when something's wrong")
+    @app_commands.describe(errors="How many recent errors to include (default 5)")
+    async def diag(self, interaction: discord.Interaction,
+                   errors: app_commands.Range[int, 0, 20] = 5) -> None:
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        report = await build_report(bot_of(interaction), max_errors=errors)
+        block = f"```\n{report.replace('```', chr(39) * 3)}\n```"
+        try:
+            if len(block) <= 1990:
+                await interaction.user.send(block)
+            else:
+                file = discord.File(io.BytesIO(report.encode()), filename="mealbot-diag.txt")
+                await interaction.user.send("The report is too long for a message, so it's attached. "
+                                            "Paste the file's contents into your chat.", file=file)
+        except discord.Forbidden:
+            await interaction.followup.send("⚠️ I can't DM you. Allow direct messages from server members "
+                                            "(Server menu → Privacy Settings), then run `/diag` again.")
+            return
+        await interaction.followup.send("📬 Sent the diagnostics to your DMs.")
 
 
 async def setup(bot: commands.Bot) -> None:

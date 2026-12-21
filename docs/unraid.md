@@ -62,6 +62,10 @@ In your meal channel:
 2. Run `/help paste` and save the prompt it gives you, for turning cookbook photos into recipes with your chatbot.
 3. Import a few recipes, add staples (`/staples add salt`, `olive oil`, …), then run `/plan week`.
 
+## If something goes wrong
+
+Run `/diag` in the meal channel. mealbot DMs you a report with its version, whether it can reach Mealie (and which version), a check of its settings with secrets hidden, and the most recent errors. Copy it into a chat to get help. Allow direct messages from server members, or Discord won't let the bot send it. The bot has no remote or shell access, and tokens are redacted from the report.
+
 ## Updating
 
 - **mealbot:** Unraid's **Check for Updates** picks up new `:latest` images. To pin a release, use a tag such as `:0.1.0` instead.
