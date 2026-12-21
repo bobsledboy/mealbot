@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>mealbot</Name>
+  <Repository>ghcr.io/bobsledboy/mealbot:latest</Repository>
+  <Registry>https://github.com/bobsledboy/mealbot/pkgs/container/mealbot</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/bobsledboy/mealbot</Support>
+  <Project>https://github.com/bobsledboy/mealbot</Project>
+  <Overview>Discord bot for Mealie: import recipes, plan the week's dinners, and tick off the shopping list from Discord.</Overview>
+  <Category>Tools:</Category>
+  <WebUI/>
+  <Icon>https://raw.githubusercontent.com/mealie-recipes/mealie/mealie-next/frontend/public/icons/android-chrome-192x192.png</Icon>
+  <Config Name="Discord bot token" Target="DISCORD_TOKEN" Default="" Mode="" Description="From the Discord developer portal (Bot -> Reset Token)." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Discord server ID" Target="DISCORD_GUILD_ID" Default="" Mode="" Description="Right-click your server -> Copy Server ID (needs Developer Mode)." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Discord channel ID" Target="DISCORD_CHANNEL_ID" Default="0" Mode="" Description="The only channel the bot answers in. 0 = any channel." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Mealie URL" Target="MEALIE_URL" Default="http://192.168.1.10:9925" Mode="" Description="How the bot reaches Mealie: your server's IP and Mealie's port." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Mealie API token" Target="MEALIE_TOKEN" Default="" Mode="" Description="Mealie -> your profile -> API Tokens." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Mealie public URL" Target="MEALIE_PUBLIC_URL" Default="" Mode="" Description="The address you open Mealie at in a browser, for links in Discord. Blank = same as Mealie URL." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Default servings" Target="DEFAULT_SERVINGS" Default="4" Mode="" Description="Servings per dinner unless changed with /plan defaults." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Time zone" Target="TZ" Default="Etc/UTC" Mode="" Description="e.g. America/New_York, so 'this week' matches your calendar." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/mealbot" Mode="rw" Description="Bot settings database." Type="Path" Display="advanced" Required="true" Mask="false"/>
+</Container>

@@ -1,0 +1,35 @@
+# Mealie + mealbot. On Unraid: Compose Manager plugin -> Add New Stack -> paste this,
+# then fill in the values in .env (see .env.example) or replace the ${...} below.
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0  # mealbot is tested against this version
+    container_name: mealie
+    restart: unless-stopped
+    ports:
+      - "9925:9000"
+    environment:
+      ALLOW_SIGNUP: "false"
+      PUID: 99
+      PGID: 100
+      TZ: ${TZ:-Etc/UTC}
+      BASE_URL: ${MEALIE_PUBLIC_URL:-http://tower:9925}
+    volumes:
+      - /mnt/user/appdata/mealie:/app/data
+
+  mealbot:
+    image: ghcr.io/bobsledboy/mealbot:latest
+    container_name: mealbot
+    restart: unless-stopped
+    depends_on:
+      - mealie
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID}
+      DISCORD_CHANNEL_ID: ${DISCORD_CHANNEL_ID:-0}
+      MEALIE_URL: http://mealie:9000
+      MEALIE_TOKEN: ${MEALIE_TOKEN}
+      MEALIE_PUBLIC_URL: ${MEALIE_PUBLIC_URL:-http://tower:9925}
+      DEFAULT_SERVINGS: ${DEFAULT_SERVINGS:-4}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - /mnt/user/appdata/mealbot:/data

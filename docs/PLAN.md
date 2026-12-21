@@ -1,0 +1,220 @@
+# Mealbot — Plan
+
+A Discord bot that is a strict-command front-end for a self-hosted **Mealie** instance on Unraid.
+Mealie stores everything: recipes, notes, ratings, meal plans, shopping lists and staples.
+The bot adds Discord interaction, weekly-plan logic and a few settings.
+The app uses no AI.
+
+## 1. Architecture
+
+```
+Discord channel  <──>  mealbot container (Python 3.12, discord.py 2.x)
+                          ├─ commands/     slash commands + buttons/selects/modals
+                          ├─ mealie/       typed async client (httpx + pydantic)
+                          ├─ planner/      weekly plan generation (pure, testable)
+                          ├─ importer/     paste-template parser
+                          └─ state.db      SQLite: settings + draft plans + message ids
+                                   │  REST + API token
+                                   ▼
+                       Mealie container (pinned v3.x, SQLite, built-in backups)
+                       └─ web UI for browsing recipes and photos
+```
+
+- **Source of truth:** Mealie. The bot's SQLite only holds things Mealie has no place for:
+  - per-user defaults (days, servings)
+  - unconfirmed draft plans
+  - Discord message ↔ Mealie list mapping
+- **Auth:** at first, a single Mealie API token for a "mealbot" user in your household.
+  - Allowing more users later: a `/link` command stores each Discord user's own Mealie token.
+  - Ratings and "made it" then go to that user's Mealie account.
+  - Defaults are already stored per Discord user from day one.
+- **Mealie version:** pinned in the Compose file. The bot checks `/api/app/about` at startup and warns on a version it hasn't been tested with.
+
+## 2. Mealie API used (confirmed in Mealie v3 source)
+
+| Need | Endpoint |
+|---|---|
+| Import from URL | `POST /api/recipes/create/url` |
+| Import pasted recipe (as schema.org JSON) | `POST /api/recipes/create/html-or-json` |
+| Search / list recipes | `GET /api/recipes?search=…` |
+| Recipe detail, rate, notes, tags | `GET/PATCH /api/recipes/{slug}` (ratings via user ratings endpoint) |
+| Mark "made it" | `PATCH /api/recipes/{slug}/last-made` |
+| Parse ingredient lines | `POST /api/parser/ingredients` (non-AI parser) |
+| Meal plan entries | `GET/POST/PUT/DELETE /api/households/mealplans` |
+| Shopping lists / items | `/api/households/shopping/lists`, `/api/households/shopping/items` |
+| Add a recipe's ingredients to a list (scaled) | `POST /api/households/shopping/lists/{id}/recipe` |
+| Staples ("on hand", per household) | food's `householdsWithIngredientFood`. When a recipe is added to a list, Mealie automatically skips foods marked on hand. |
+
+## 3. Commands
+
+**Recipes**
+- `/recipe import url:` — scrapes the page and replies with a card: title, image, time, servings, link to Mealie.
+  - If a site fails, the bot says so and suggests the paste route.
+- `/recipe paste` — opens a modal with a text box. A `file:` attachment option handles recipes over Discord's 4000-character limit.
+  - Accepts the bot's text template (below) or schema.org Recipe JSON.
+- `/recipe search query:` — lists matches with ratings and when each was last made.
+- `/recipe show name:` — the full recipe card (autocomplete on name).
+- `/recipe rate name: stars:`
+- `/recipe note name: text:`
+- `/recipe made name:`
+- `/recipe tag name: tags:`
+- `/recipe delete name:` — asks for confirmation.
+
+**Paste template.** You'd ask your photo-reading chatbot to output exactly this:
+```
+Title: Chicken Tikka Masala
+Servings: 4
+Prep: 20 min
+Cook: 40 min
+Tags: indian, chicken
+Ingredients:
+- 1.5 lb chicken thighs
+- 1 cup plain yogurt
+Instructions:
+1. Marinate the chicken...
+2. ...
+Notes: Better the next day.
+Source: Cookbook name, p. 112
+```
+The bot parses this, sends the ingredient lines through Mealie's parser, and creates the recipe.
+The bot's `/help paste` command outputs a ready-made prompt you can give your chatbot.
+
+**Meal plan**
+- `/plan week [start:]` — start defaults to next Sunday. Steps are in §4.
+- `/plan show [week:]`
+- `/plan set day: [recipe:] [servings:]` — sets a specific recipe and/or servings on a day (autocomplete on recipe).
+- `/plan clear [week:]`
+- `/plan defaults` — shows and edits default days and servings (4).
+
+**Shopping list**
+- `/list make [week:]` — builds the list from the confirmed plan (details in §5).
+- `/list show`
+- `/list add-recipe name:`
+- `/list remove-recipe name:`
+- `/list clear-checked`
+
+**Staples**
+- `/staples add food:`
+- `/staples remove food:`
+- `/staples list`
+
+Staples are foods marked "on hand" in Mealie and are skipped on every list.
+
+**Other**
+- `/help`
+- `/status` — checks the Mealie connection and version.
+
+## 4. Weekly plan flow
+
+1. **Choose days.** `/plan week` posts a day picker:
+   ```
+   Plan for week of Sun Dec 27
+   [Sun] [Mon] [Tue] [Wed] [Thu] [Fri] [Sat]     ← toggles; your saved defaults are pre-selected
+   [Generate]  [Save days as default]  [Cancel]
+   ```
+2. **Generate a draft.** The bot picks one dinner per selected day, using only saved recipes:
+   - no repeats within the week
+   - recipes cooked or planned in the last 14 days come last
+   - higher ratings are slightly preferred
+
+   Tunable rules and tags can be added later; the selection logic is designed to be swappable.
+   The draft looks like this:
+   ```
+   Sun  Sheet-pan Gnocchi        serves 4
+   Tue  Chicken Tikka Masala     serves 4
+   Thu  Black Bean Tacos         serves 4
+   [🔁 Sun] [🔁 Tue] [🔁 Thu]               ← swap that day for another random pick
+   [✅ Confirm] [🎲 Regenerate all] [✖ Cancel]
+   ```
+   - Each dinner just shows how many it serves. No leftovers prompt and no lunch entries.
+   - Every dinner is scaled to your default servings (4). `/plan set` can override a day's servings.
+   - To put a particular recipe on a day, use `/plan set` while the draft is open.
+3. **Confirm.** The bot writes one dinner entry per day to Mealie, with the servings in the entry.
+
+   It then offers a **[🛒 Make shopping list]** button.
+
+## 5. Shopping list
+
+- **Building the list:**
+  - The bot creates or reuses a Mealie list named "Week of Dec 27".
+  - It adds each planned recipe scaled to its servings: scale = target servings ÷ recipe yield. If a recipe's yield is unknown, it uses 1× and flags it.
+  - Mealie combines matching food + unit lines and skips staples.
+- **Discord message:** grouped by Mealie label if set, otherwise alphabetical.
+  - Discord allows only 5 rows per message. So the list is shown in pages of up to 25 items, each page as a multi-select whose selected options are the checked items.
+  - Page buttons: [◀] [▶] [🔄 Refresh] [Clear checked].
+- **Two-way sync:** ticking an item in Discord updates Mealie.
+  - Refresh pulls changes made in the Mealie web or mobile UI.
+  - The message also auto-refreshes whenever anyone interacts with it.
+
+## 6. Repo, CI and deployment
+
+```
+mealbot/
+  src/mealbot/{bot.py, config.py, commands/, mealie/, planner/, importer/, state/}
+  tests/            pytest; Mealie mocked with respx; planner/importer are pure unit tests
+  docs/PLAN.md, docs/unraid.md
+  Dockerfile        multi-stage, python:3.12-slim, non-root
+  compose.yaml      mealie + mealbot, appdata volumes
+  unraid/mealbot.xml   Unraid template
+  .github/workflows/ci.yml       lint (ruff) + tests on every push/PR
+  .github/workflows/release.yml  build → ghcr.io/<you>/mealbot:{latest, sha, vX.Y.Z}
+```
+
+- **Tooling:** dependencies are managed with `uv`. Images are built for amd64 only.
+- **Configuration** (environment variables):
+  - `DISCORD_TOKEN`
+  - `DISCORD_GUILD_ID`
+  - `DISCORD_CHANNEL_ID` — the bot only responds there
+  - `MEALIE_URL` — e.g. `http://mealie:9000` on the same Docker network
+  - `MEALIE_TOKEN`
+  - `TZ`
+- **Appdata:**
+  - `/mnt/user/appdata/mealie` holds recipes, images and Mealie's built-in backups.
+  - `/mnt/user/appdata/mealbot` holds `state.db`.
+  - The Appdata Backup plugin covers both. A `/backup` command that triggers a Mealie backup can come later.
+- **Install on Unraid:** either the Compose Manager plugin with `compose.yaml`, or two templates: Mealie from Community Apps plus `mealbot.xml`.
+- **Updates:** pull the new `:latest` tag, or pin a `vX.Y.Z` tag.
+
+## 7. Build phases (each ends deployable)
+
+0. **Spike:** run pinned Mealie, generate an API token, and exercise every endpoint in §2 with a small script. Lock in request and response shapes.
+1. **Skeleton:** repo, config, Mealie client, `/status`, Dockerfile, CI, GHCR release, Compose file and Unraid template. *You deploy it and confirm it connects.*
+2. **Recipes:** import url, paste (template + JSON), search, show, rate, note, made, tag, delete.
+3. **Staples.**
+4. **Weekly plan:** day picker, generator, swaps, servings, confirm to Mealie, `/plan set|show|clear|defaults`.
+5. **Shopping list:** build from plan, paginated check-off message, sync, add/remove recipe.
+6. **Polish:** `/help`, error messages, docs/unraid.md walkthrough, backup notes.
+
+## 8. Not doing for now
+- plan rules
+- nutrition
+- store-aisle grouping
+- ad-hoc list items
+- scheduled reminders
+- AI features
+- multi-household
+
+The design leaves room for plan rules and multi-user later.
+
+## 9. Decisions
+- **Servings:** each planned dinner shows "serves N". Default 4, editable per day. No leftovers prompt.
+- **Recipe selection:** random, no repeats within the week, recent recipes last, slight preference for higher ratings.
+- **Shopping list:** built from the plan, with add/remove-recipe commands for adjustments.
+- **Repo name:** `mealbot`.
+
+## 10. Status and implementation notes (2026-12-21)
+
+Phases 0–6 are all built in the first version. Testing so far:
+- Unit tests pass.
+- An end-to-end integration test passes against a real Mealie 3.33.0. It covers import, parsing, planning, list merging and staples, check-off, recipe removal, ratings and recency.
+- The Docker image builds and runs as 99:100.
+- **Not yet tested in a live Discord server.** That is the next step, on your Unraid box.
+
+What building it showed, beyond §2:
+- **Mealie imports ingredients as plain text.** The bot runs Mealie's NLP parser (`POST /parser/ingredients`, no AI) after every import. It matches results to existing foods and units, creates missing ones, and saves the structured ingredients. Lines the parser is less than 85% sure of stay as plain text, so "salt and pepper to taste" isn't cut down to just "salt".
+- **"Last made" is per household.** It lives at `/households/self/recipes/{slug}`, not on the recipe. The planner finds recent recipes with `queryFilter=lastMade >= "<date>"`, plus meal-plan entries from the last 14 days.
+- **Servings are stored on the plan entry** as `recipeScale`. The shopping list uses the same scale, so plan, list and Mealie's UI all agree.
+- **Default week.** Commands that take a week (`/plan show|set|clear`, `/list …`) default to next week if it already has dinners, otherwise this week. `/plan week` defaults to the coming Sunday.
+- **Draft plans live in memory for 30 minutes.** A restart drops an unconfirmed draft. Confirmed plans, and the shopping-list and "Make shopping list" buttons, keep working after a restart because their state is in their IDs.
+- **Re-planning a week** replaces dinners only on the days you pick. If the list already exists, `/list make` returns it unchanged; `rebuild:True` remakes it from the current plan.
+- **Running Mealie from source needs NLTK data for the parser.** The official Docker image already includes it.
