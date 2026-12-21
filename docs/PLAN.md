@@ -103,6 +103,7 @@ Staples are foods marked "on hand" in Mealie and are skipped on every list.
 **Other**
 - `/help`
 - `/status` — checks the Mealie connection and version.
+- `/diag` — DMs the invoker a redacted report: bot and Mealie versions, connectivity, config sanity, recent errors. No remote access is given to the bot.
 
 ## 4. Weekly plan flow
 
