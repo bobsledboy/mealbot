@@ -80,7 +80,7 @@ def find_misses(picks: dict[int, Candidate | None], rules: list[Rule], candidate
         count = sum(1 for d in applicable if picks[d] and rule.tag in picks[d].tags)
         if count < rule.min or (rule.max is not None and count > rule.max):
             available = sum(1 for c in candidates if rule.tag in c.tags)
-            misses.append(Miss(rule, count, len(applicable), available))
+            misses.append(Miss(rule, count, available))
     return misses
 
 
