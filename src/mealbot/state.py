@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mealbot.planner.rules import Rule
 
-DEFAULT_DAYS = (0, 1, 2, 3, 4, 5, 6)
+DEFAULT_DAYS: tuple[int, ...] = ()  # nothing saved until the user saves default days
 
 
 @dataclass

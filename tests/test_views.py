@@ -56,6 +56,13 @@ async def test_plan_session_flow():
     cands = [Candidate(str(i), f"r{i}", f"Recipe {i}", 2) for i in range(10)]
     s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 2, 4), 4), cands, "home")
     assert sum(1 for c in s.children if c.row in (0, 1)) == 7  # day toggles
+    assert "**none**" in s.embed().description  # picker opens with nothing selected
+    assert s.default_days == (0, 2, 4)
+    assert next(c for c in s.children if getattr(c, "action", "") == "generate").disabled
+    defaults = next(c for c in s.children if getattr(c, "action", "") == "use_defaults")
+    assert defaults.label == "Use default days"
+    s.days = set(s.default_days)
+    s._build()
     assert "Sun, Tue, Thu" in s.embed().description
     s.generate()
     s._build()
@@ -85,6 +92,7 @@ async def test_plan_draft_reports_rule_misses_and_swap_keeps_rules():
              for i in range(8)]
     s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 1, 2), 4), cands, "home",
                     [Rule("fish", 1, 1)])
+    s.days = {0, 1, 2}  # the picker opens empty
     s.generate()
     fields = {f.name: f.value for f in s.embed().fields}
     assert fields["Rules"].startswith("All 1 rule(s) met")
@@ -93,3 +101,8 @@ async def test_plan_draft_reports_rule_misses_and_swap_keeps_rules():
     assert "fish" in s.picks[day].tags  # the only fish night stays a fish night
     s.rules = [Rule("pie", 1, 1)]
     assert "Rules not met" in {f.name for f in s.embed().fields}
+
+
+async def test_no_defaults_button_without_saved_days():
+    s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((), 4), [], "home")
+    assert not any(getattr(c, "action", "") == "use_defaults" for c in s.children)
