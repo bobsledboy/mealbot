@@ -147,6 +147,9 @@ class MealieClient:
         data = await self._request("GET", "/users/self/ratings")
         return {r["recipeId"]: r["rating"] for r in data["ratings"] if r.get("rating")}
 
+    async def all_tags(self) -> list[dict]:
+        return await self._get_all("/organizers/tags")
+
     async def get_or_create_tag(self, name: str) -> dict:
         for tag in await self._get_all("/organizers/tags", {"search": name}):
             if tag["name"].lower() == name.lower():
@@ -228,6 +231,12 @@ class MealieClient:
             f"/households/shopping/lists/{list_id}/recipe/{recipe_id}/delete",
             json={"recipeDecrementQuantity": scale},
         )
+
+    async def add_list_items(self, list_id: str, notes: list[str]) -> None:
+        """Add free-text items (milk, bin bags…) that aren't tied to a recipe."""
+        if notes:
+            body = [{"shoppingListId": list_id, "note": n, "isFood": False, "quantity": 0} for n in notes]
+            await self._request("POST", "/households/shopping/items/create-bulk", json=body)
 
     async def update_list_items(self, items: list[dict]) -> None:
         if items:

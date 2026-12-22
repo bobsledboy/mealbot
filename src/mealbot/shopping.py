@@ -71,3 +71,9 @@ async def with_aisles(client: MealieClient, sl: dict) -> dict:
     except Exception:
         log.warning("Could not assign aisles", exc_info=True)
         return sl
+
+
+def split_items(text: str) -> list[str]:
+    """'milk, bin bags' or one per line -> ['milk', 'bin bags'] (max 25, 100 chars each)."""
+    parts = [p.strip() for line in text.splitlines() for p in line.split(",")]
+    return [p[:100] for p in parts if p][:25]

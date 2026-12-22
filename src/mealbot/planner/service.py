@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from mealbot.mealie.client import MealieClient
 from mealbot.planner.generate import Candidate, scale_for
+from mealbot.planner.rules import norm_tag
 from mealbot.planner.week import week_start
 
 
@@ -28,6 +29,14 @@ def recipe_servings(recipe: dict) -> float:
     return float(recipe.get("recipeServings") or recipe.get("recipeYieldQuantity") or 0)
 
 
+def recipe_tags(recipe: dict) -> frozenset[str]:
+    """Lower-case names and slugs of a recipe's tags, so a rule matches either."""
+    out: set[str] = set()
+    for t in recipe.get("tags") or []:
+        out.update(norm_tag(v) for v in (t.get("name"), t.get("slug")) if v)
+    return frozenset(out)
+
+
 async def load_candidates(client: MealieClient, today: dt.date, recent_days: int) -> list[Candidate]:
     recipes = await client.all_recipes()
     ratings = await client.my_ratings()
@@ -45,6 +54,7 @@ async def load_candidates(client: MealieClient, today: dt.date, recent_days: int
             servings=recipe_servings(r),
             rating=ratings.get(r["id"]) or r.get("rating"),
             recent=r["id"] in recent,
+            tags=recipe_tags(r),
         )
         for r in recipes
     ]

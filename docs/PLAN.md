@@ -85,10 +85,12 @@ The bot's `/help paste` command outputs a ready-made prompt you can give your ch
 - `/plan set day: [recipe:] [servings:]` — sets a specific recipe and/or servings on a day (autocomplete on recipe).
 - `/plan clear [week:]`
 - `/plan defaults` — shows and edits default days and servings (4).
+- `/plan rules` · `/plan rule-add tag: kind: [count:] [days:]` · `/plan rule-remove` — per-user rules by Mealie tag (see §4a).
 
 **Shopping list**
 - `/list make [week:]` — builds the list from the confirmed plan (details in §5).
 - `/list show`
+- `/list add items:` — your own items (milk, bin bags), comma-separated. The list message also has an **➕ Add item** button.
 - `/list add-recipe name:`
 - `/list remove-recipe name:`
 - `/list clear-checked`
@@ -133,6 +135,12 @@ Staples are foods marked "on hand" in Mealie and are skipped on every list.
 3. **Confirm.** The bot writes one dinner entry per day to Mealie, with the servings in the entry.
 
    It then offers a **[🛒 Make shopping list]** button.
+
+### 4a. Plan rules
+A rule is `{tag, min, max, days}` on recipe tags, stored per Discord user in `state.db` (`plan_rules`). `kind` maps to it: *exactly N* = min N, max N; *at least N* = min N; *at most N* = max N; *never* = max 0. `days` limits which days count (e.g. "no slow on weekdays": tag `slow`, never, weekdays). A tag matches a recipe's tag name or slug, case-insensitively.
+- Rules are soft. The generator tries 60 randomised greedy attempts and keeps the one with the fewest misses; recipes still never repeat, and fresh-first and rating weighting still apply among the choices that fit. When a rule can't be met (too few tagged recipes, or conflicting rules) the plan is still produced and the draft embed lists "Rules not met" with the reason.
+- 🔁 swap and `/plan set` re-check the rules; the embed's Rules field is recomputed on every refresh. With no rules, picking is exactly as before.
+- Rules that apply to none of the planned days are skipped.
 
 ## 5. Shopping list
 
@@ -191,9 +199,7 @@ mealbot/
 6. **Polish:** `/help`, error messages, docs/unraid.md walkthrough, backup notes.
 
 ## 8. Not doing for now
-- plan rules
 - nutrition
-- ad-hoc list items
 - scheduled reminders
 - AI features
 - multi-household
@@ -223,3 +229,5 @@ What building it showed, beyond §2:
 - **Draft plans live in memory for 30 minutes.** A restart drops an unconfirmed draft. Confirmed plans, and the shopping-list and "Make shopping list" buttons, keep working after a restart because their state is in their IDs.
 - **Re-planning a week** replaces dinners only on the days you pick. If the list already exists, `/list make` returns it unchanged; `rebuild:True` remakes it from the current plan.
 - **Running Mealie from source needs NLTK data for the parser.** The official Docker image already includes it.
+
+- **Sharing a list.** Everyone in the channel uses the same Mealie list. Ticking only changes items you actually toggled, so an out-of-date message can't undo someone else's ticks. When anyone changes the list, the bot also refreshes the newest list message it posted (remembered in memory until a restart); older messages update when you press 🔄 Refresh or use them.

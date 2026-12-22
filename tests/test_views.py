@@ -85,6 +85,61 @@ async def test_make_list_button_round_trip():
     assert m and m["start"] == "2026-12-27"
 
 
+async def test_plan_draft_reports_rule_misses_and_swap_keeps_rules():
+    from mealbot.planner.rules import Rule
+
+    cands = [Candidate(str(i), f"r{i}", f"Recipe {i}", 2, tags=frozenset({"fish"}) if i < 2 else frozenset())
+             for i in range(8)]
+    s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 1, 2), 4), cands, "home",
+                    [Rule("fish", 1, 1)])
+    s.days = {0, 1, 2}  # the picker opens empty
+    s.generate()
+    fields = {f.name: f.value for f in s.embed().fields}
+    assert fields["Rules"].startswith("All 1 rule(s) met")
+    day = next(d for d, c in s.picks.items() if "fish" in c.tags)
+    s.swap(day)
+    assert "fish" in s.picks[day].tags  # the only fish night stays a fish night
+    s.rules = [Rule("pie", 1, 1)]
+    assert "Rules not met" in {f.name for f in s.embed().fields}
+
+class FakeMealie:
+    def __init__(self, sl):
+        self.sl, self.updated = sl, []
+
+    async def get_shopping_list(self, list_id):
+        return self.sl
+
+    async def update_list_items(self, items):
+        self.updated = [(i["id"], i["checked"]) for i in items]
+
+
+async def test_stale_select_does_not_undo_other_users_ticks():
+    # Ryan's message was drawn with nothing ticked. Maddie then ticked item 1 (now checked in Mealie).
+    # Ryan ticks item 0 on his stale message: item 1 must stay ticked.
+    _, view = shopping_view.render(make_list(3), 0)
+    select = components(view)[0]
+    inst = await CheckSelect.from_custom_id(None, select, re.fullmatch(CheckSelect.__discord_ui_compiled_template__,
+                                                                      select.custom_id))
+    mealie = FakeMealie(make_list(3, checked={1}))
+    calls = []
+
+    async def noop(*a, **k):
+        calls.append(1)
+
+    interaction = SimpleNamespace(
+        response=SimpleNamespace(defer=noop), data={"values": ["i0"]}, message=SimpleNamespace(id=1),
+        client=SimpleNamespace(mealie=mealie, list_messages={}), edit_original_response=noop)
+    await inst.callback(interaction)
+    assert mealie.updated == [("i0", True)]
+
+
+async def test_add_button_and_item_splitting():
+    from mealbot.shopping import split_items
+    assert split_items("milk, bin bags\nbread,, ") == ["milk", "bin bags", "bread"]
+    _, view = shopping_view.render(make_list(2), 0)
+    assert any(c.custom_id.endswith(":add") for c in components(view) if isinstance(c, discord.ui.Button))
+
+
 async def test_no_defaults_button_without_saved_days():
     s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((), 4), [], "home")
     assert not any(getattr(c, "action", "") == "use_defaults" for c in s.children)

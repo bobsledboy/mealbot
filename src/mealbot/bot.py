@@ -57,6 +57,8 @@ class MealBot(commands.Bot):
         self.mealie = MealieClient(settings.mealie_url, settings.mealie_token)
         self.state = State(settings.db_path, settings.default_servings)
         self.plan_sessions: dict[int, PlanSession] = {}
+        # newest posted message per Mealie list id: (channel id, message id). In memory only.
+        self.list_messages: dict[str, tuple[int, int]] = {}
         self.started_at = time.monotonic()
         self.redact = Redactor([settings.discord_token, settings.mealie_token])
         self.error_buffer = ErrorBuffer(self.redact)

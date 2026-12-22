@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from mealbot.planner.generate import Candidate, pick_one, pick_week
+from mealbot.planner.generate import Candidate, find_misses, pick_for_day, pick_week_with_rules
+from mealbot.planner.rules import Rule
 from mealbot.planner.service import PlannedDinner, save_dinners
 from mealbot.planner.week import DAY_NAMES, week_days
 from mealbot.state import UserPrefs
@@ -22,11 +23,15 @@ if TYPE_CHECKING:
 SESSION_TIMEOUT = 30 * 60
 
 
+def _clip(text: str, limit: int = 1024) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 class PlanSession(discord.ui.View):
     """One user's in-progress weekly plan. Lives in memory until confirmed or timed out."""
 
     def __init__(self, bot: MealBot, user_id: int, start: dt.date, prefs: UserPrefs, candidates: list[Candidate],
-                 group_slug: str):
+                 group_slug: str, rules: list[Rule] | None = None):
         super().__init__(timeout=SESSION_TIMEOUT)
         self.bot = bot
         self.user_id = user_id
@@ -36,6 +41,7 @@ class PlanSession(discord.ui.View):
         self.servings = prefs.servings
         self.candidates = candidates
         self.group_slug = group_slug
+        self.rules = rules or []
         self.stage = "days"
         self.picks: dict[int, Candidate | None] = {}
         self.day_servings: dict[int, int] = {}
@@ -64,7 +70,13 @@ class PlanSession(discord.ui.View):
         title = "Draft dinner plan" if self.stage == "draft" else "Dinner plan"
         footer = ("🔁 swaps one day · /plan set changes a day to a recipe you choose"
                   if self.stage == "draft" else "Saved to Mealie")
-        return plan_embed(self.start, rows, title_prefix=title, footer=footer)
+        embed = plan_embed(self.start, rows, title_prefix=title, footer=footer)
+        if self.stage == "draft" and self.rules:
+            misses = find_misses(self.picks, self.rules, self.candidates)
+            text = ("\n".join(f"• {m.text()}" for m in misses) if misses
+                    else f"All {len(self.rules)} rule(s) met ✅")
+            embed.add_field(name="Rules" if not misses else "Rules not met", value=_clip(text), inline=False)
+        return embed
 
     def _build(self) -> None:
         self.clear_items()
@@ -102,13 +114,18 @@ class PlanSession(discord.ui.View):
         return True
 
     def generate(self) -> None:
-        days = sorted(self.days)
-        self.picks = dict(zip(days, pick_week(self.candidates, len(days), self.rng), strict=True))
+        self.picks, _ = pick_week_with_rules(self.candidates, sorted(self.days), self.rules, self.rng)
         self.stage = "draft"
 
     def swap(self, day: int) -> None:
-        exclude = {c.id for c in self.picks.values() if c}
-        self.picks[day] = pick_one(self.candidates, exclude, self.rng) or self.picks[day]
+        others = {d: c for d, c in self.picks.items() if d != day}
+        current = self.picks[day]
+        if current:
+            others_ids = {c.id for c in others.values() if c} | {current.id}  # swapping must change the recipe
+        else:
+            others_ids = {c.id for c in others.values() if c}
+        pool = [c for c in self.candidates if c.id not in others_ids]
+        self.picks[day] = pick_for_day(pool, others, day, self.rules, self.rng) or current
 
     def set_day(self, day: int, candidate: Candidate | None, servings: int | None) -> None:
         if candidate is not None:
