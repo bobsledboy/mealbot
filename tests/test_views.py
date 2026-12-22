@@ -56,6 +56,13 @@ async def test_plan_session_flow():
     cands = [Candidate(str(i), f"r{i}", f"Recipe {i}", 2) for i in range(10)]
     s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 2, 4), 4), cands, "home")
     assert sum(1 for c in s.children if c.row in (0, 1)) == 7  # day toggles
+    assert "**none**" in s.embed().description  # picker opens with nothing selected
+    assert s.default_days == (0, 2, 4)
+    assert next(c for c in s.children if getattr(c, "action", "") == "generate").disabled
+    defaults = next(c for c in s.children if getattr(c, "action", "") == "use_defaults")
+    assert defaults.label == "Use default days"
+    s.days = set(s.default_days)
+    s._build()
     assert "Sun, Tue, Thu" in s.embed().description
     s.generate()
     s._build()
@@ -114,3 +121,8 @@ async def test_add_button_and_item_splitting():
     assert split_items("milk, bin bags\nbread,, ") == ["milk", "bin bags", "bread"]
     _, view = shopping_view.render(make_list(2), 0)
     assert any(c.custom_id.endswith(":add") for c in components(view) if isinstance(c, discord.ui.Button))
+
+
+async def test_no_defaults_button_without_saved_days():
+    s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((), 4), [], "home")
+    assert not any(getattr(c, "action", "") == "use_defaults" for c in s.children)

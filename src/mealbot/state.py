@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_DAYS = (0, 1, 2, 3, 4, 5, 6)
+DEFAULT_DAYS: tuple[int, ...] = ()  # nothing saved until the user saves default days
 
 
 @dataclass

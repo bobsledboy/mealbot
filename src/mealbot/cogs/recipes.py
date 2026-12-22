@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from mealbot.cogs.common import bot_of, group_slug, recipe_autocomplete
+from mealbot.importer.metric import REGIONS, Detection, metricize
 from mealbot.importer.service import ImportResult, import_text, import_url
 from mealbot.mealie.client import MealieError
 from mealbot.ui.embeds import attach_image, recipe_embed, recipe_url
@@ -15,7 +16,8 @@ MAX_PASTE_FILE = 200_000
 
 
 async def send_recipe(interaction: discord.Interaction, slug: str, *, content: str | None = None,
-                      full: bool = True, recipe: dict | None = None) -> None:
+                      full: bool = True, recipe: dict | None = None,
+                      view: discord.ui.View | None = None) -> None:
     bot = bot_of(interaction)
     recipe = recipe or await bot.mealie.get_recipe(slug)
     ratings = await bot.mealie.my_ratings()
@@ -23,7 +25,8 @@ async def send_recipe(interaction: discord.Interaction, slug: str, *, content: s
     url = recipe_url(bot.settings.public_url, await group_slug(bot), slug)
     embed = recipe_embed(recipe, url, rating=ratings.get(recipe["id"]), last_made=last_made, full=full)
     files = attach_image(embed, await bot.mealie.recipe_image(recipe["id"]))
-    await interaction.followup.send(content=content, embed=embed, files=files)
+    extra = {"view": view} if view else {}
+    await interaction.followup.send(content=content, embed=embed, files=files, **extra)
 
 
 def import_summary(result: ImportResult) -> str:
@@ -33,6 +36,59 @@ def import_summary(result: ImportResult) -> str:
         msg += ("\nThese ingredient lines couldn't be matched to a food, so they'll appear on shopping "
                 f"lists as plain text (fix them in Mealie if you like):\n{lines}")
     return msg[:2000]
+
+
+def measures_prompt(m: Detection) -> str | None:
+    """What the bot thinks the recipe uses, or None if it needs no conversion."""
+    if m.already_metric:
+        return "📏 Measures look metric already, so I left them alone."
+    found = ", ".join(m.units) if m.units else "°F oven temperatures"
+    return (f"📏 This recipe uses non-metric measures ({found}). I think they're **{REGIONS[m.region]}**. "
+            "Convert to metric using:")
+
+
+class MeasuresView(discord.ui.View):
+    """Asks which measures a freshly imported recipe uses, then converts it to metric."""
+
+    def __init__(self, user_id: int, slug: str, guess: str):
+        super().__init__(timeout=3600)
+        self.user_id, self.slug = user_id, slug
+        for key, label in REGIONS.items():
+            button = discord.ui.Button(
+                label=label.split(" (")[0], custom_id=f"measures:{key}",
+                style=discord.ButtonStyle.primary if key == guess else discord.ButtonStyle.secondary)
+            button.callback = self._make_callback(key)
+            self.add_item(button)
+        skip = discord.ui.Button(label="Leave as is", style=discord.ButtonStyle.secondary)
+        skip.callback = self._skip
+        self.add_item(skip)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("Only the person who imported this can choose.", ephemeral=True)
+            return False
+        return True
+
+    def _make_callback(self, region: str):
+        async def callback(interaction: discord.Interaction) -> None:
+            await interaction.response.defer()
+            recipe = await metricize(bot_of(interaction).mealie, self.slug, region)
+            await interaction.edit_original_response(
+                content=f"📏 Converted to metric using {REGIONS[region].split(' (')[0]}.", view=None)
+            await send_recipe(interaction, self.slug, recipe=recipe)
+        return callback
+
+    async def _skip(self, interaction: discord.Interaction) -> None:
+        await interaction.response.edit_message(content="📏 Left the measures as they were.", view=None)
+
+
+async def send_imported(interaction: discord.Interaction, result: ImportResult) -> None:
+    content = import_summary(result)
+    prompt = measures_prompt(result.measures)
+    view = None if result.measures.already_metric else MeasuresView(
+        interaction.user.id, result.slug, result.measures.region)
+    await send_recipe(interaction, result.slug, content=f"{content}\n{prompt}"[:2000],
+                      recipe=result.recipe, view=view)
 
 
 class PasteModal(discord.ui.Modal, title="Paste a recipe"):
@@ -46,7 +102,7 @@ class PasteModal(discord.ui.Modal, title="Paste a recipe"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(thinking=True)
         result = await import_text(bot_of(interaction).mealie, self.text.value)
-        await send_recipe(interaction, result.slug, content=import_summary(result), recipe=result.recipe)
+        await send_imported(interaction, result)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         await interaction.client.tree.on_error(interaction, app_commands.CommandInvokeError(None, error))  # type: ignore
@@ -64,7 +120,7 @@ class Recipes(commands.GroupCog, group_name="recipe", group_description="Import 
                 f"⚠️ Couldn't import that page ({e}).\nIf the site isn't supported, copy the recipe and use "
                 "`/recipe paste` instead (`/help paste` shows the format).")
             return
-        await send_recipe(interaction, result.slug, content=import_summary(result), recipe=result.recipe)
+        await send_imported(interaction, result)
 
     @app_commands.command(description="Add a recipe by pasting text (see /help paste for the format)")
     @app_commands.describe(file="Optional: a .txt or .json file, for recipes longer than 4000 characters")
@@ -78,7 +134,7 @@ class Recipes(commands.GroupCog, group_name="recipe", group_description="Import 
         await interaction.response.defer(thinking=True)
         text = (await file.read()).decode("utf-8", errors="replace")
         result = await import_text(bot_of(interaction).mealie, text)
-        await send_recipe(interaction, result.slug, content=import_summary(result), recipe=result.recipe)
+        await send_imported(interaction, result)
 
     @app_commands.command(description="Search saved recipes")
     async def search(self, interaction: discord.Interaction, query: str) -> None:
@@ -149,6 +205,21 @@ class Recipes(commands.GroupCog, group_name="recipe", group_description="Import 
         await bot.mealie.patch_recipe(name, {"tags": current})
         await interaction.followup.send(
             f"🏷️ **{recipe['name']}** tags: {', '.join(t['name'] for t in current) or 'none'}")
+
+    @app_commands.command(description="Convert a recipe (or all saved recipes) to metric")
+    @app_commands.autocomplete(name=recipe_autocomplete)
+    @app_commands.describe(name="Leave empty to convert every saved recipe")
+    async def metric(self, interaction: discord.Interaction, name: str | None = None) -> None:
+        await interaction.response.defer(thinking=True)
+        mealie = bot_of(interaction).mealie
+        if name:
+            recipe = await metricize(mealie, name)
+            await send_recipe(interaction, name, content="📏 Converted to metric.", recipe=recipe)
+            return
+        slugs = [r["slug"] for r in await mealie.all_recipes()]
+        for slug in slugs:
+            await metricize(mealie, slug)
+        await interaction.followup.send(f"📏 Checked {len(slugs)} recipes and converted any US measures to metric.")
 
     @app_commands.command(description="Delete a recipe")
     @app_commands.autocomplete(name=recipe_autocomplete)
