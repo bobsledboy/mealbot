@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
+from mealbot.aisles import aisle_rank, label_list
 from mealbot.mealie.client import MealieClient
 from mealbot.planner.service import dinners
 from mealbot.planner.week import list_name
+
+log = logging.getLogger(__name__)
 
 
 class NoPlanError(Exception):
@@ -41,11 +45,11 @@ async def build_list(client: MealieClient, start: dt.date, rebuild: bool = False
 
 
 def sorted_items(sl: dict) -> list[dict]:
-    """Unchecked first, then grouped by label (store section) and name."""
+    """Unchecked first, then grouped by aisle in store order, then by name."""
 
     def key(item: dict):
-        label = (item.get("label") or {}).get("name") or "~"
-        return (item.get("checked", False), label.lower(), (item.get("display") or "").lower())
+        label = (item.get("label") or {}).get("name")
+        return (item.get("checked", False), aisle_rank(label), (item.get("display") or "").lower())
 
     return sorted(sl.get("listItems") or [], key=key)
 
@@ -55,6 +59,18 @@ def recipe_scale_on_list(sl: dict, recipe_id: str) -> float | None:
         if ref.get("recipeId") == recipe_id:
             return ref.get("recipeQuantity") or 1
     return None
+
+
+async def with_aisles(client: MealieClient, sl: dict) -> dict:
+    """The list with every unlabelled item put in an aisle (see mealbot.aisles).
+
+    A failure here must not stop the list from showing, so it falls back to the list as is.
+    """
+    try:
+        return await label_list(client, sl)
+    except Exception:
+        log.warning("Could not assign aisles", exc_info=True)
+        return sl
 
 
 def split_items(text: str) -> list[str]:

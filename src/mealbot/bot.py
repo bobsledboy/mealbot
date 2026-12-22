@@ -18,7 +18,7 @@ from mealbot.ui.shopping_view import CheckSelect, ListButton
 log = logging.getLogger(__name__)
 
 COGS = ["mealbot.cogs.general", "mealbot.cogs.recipes", "mealbot.cogs.plan",
-        "mealbot.cogs.shopping", "mealbot.cogs.staples"]
+        "mealbot.cogs.shopping", "mealbot.cogs.staples", "mealbot.cogs.aisles"]
 
 
 class ChannelTree(app_commands.CommandTree):

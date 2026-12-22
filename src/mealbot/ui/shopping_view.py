@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from mealbot.shopping import sorted_items, split_items
+from mealbot.shopping import sorted_items, split_items, with_aisles
 from mealbot.ui.embeds import GREEN
 
 if TYPE_CHECKING:
@@ -39,8 +39,9 @@ def render(sl: dict, page: int) -> tuple[discord.Embed, discord.ui.View]:
 
     lines = []
     current_label = None
+    some_labelled = any(i.get("label") for i in items)
     for item in chunk:
-        label = (item.get("label") or {}).get("name")
+        label = (item.get("label") or {}).get("name") or ("Other" if some_labelled else None)
         if label and label != current_label and not item.get("checked"):
             lines.append(f"__{label}__")
             current_label = label
@@ -80,7 +81,7 @@ async def track(bot: MealBot, list_id: str, message: discord.Message | discord.W
 
 async def _refresh_message(bot: MealBot, list_id: str, ref: tuple[int, int]) -> None:
     try:
-        sl = await bot.mealie.get_shopping_list(list_id)
+        sl = await with_aisles(bot.mealie, await bot.mealie.get_shopping_list(list_id))
         embed, view = render(sl, 0)
         await bot.get_partial_messageable(ref[0]).get_partial_message(ref[1]).edit(embed=embed, view=view)
     except Exception:  # message deleted, or Mealie hiccup: not worth failing the user's action
@@ -96,7 +97,7 @@ async def _sync_others(bot: MealBot, list_id: str, current_id: int | None) -> No
 
 async def _rerender(interaction: discord.Interaction, list_id: str, page: int) -> None:
     bot: MealBot = interaction.client  # type: ignore[assignment]
-    sl = await bot.mealie.get_shopping_list(list_id)
+    sl = await with_aisles(bot.mealie, await bot.mealie.get_shopping_list(list_id))
     embed, view = render(sl, page)
     await interaction.edit_original_response(embed=embed, view=view)
     msg = interaction.message

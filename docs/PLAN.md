@@ -148,7 +148,11 @@ A rule is `{tag, min, max, days}` on recipe tags, stored per Discord user in `st
   - The bot creates or reuses a Mealie list named "Week of Dec 27".
   - It adds each planned recipe scaled to its servings: scale = target servings ÷ recipe yield. If a recipe's yield is unknown, it uses 1× and flags it.
   - Mealie combines matching food + unit lines and skips staples.
-- **Discord message:** grouped by Mealie label if set, otherwise alphabetical.
+- **Aisles:** the list is grouped by supermarket aisle, in store-walk order: Fruit & Veg, Bakery, Meat & Seafood, Deli, Dairy & Eggs, Pantry, Herbs & Spices, Frozen, Drinks, Household. Anything unmatched goes under "Other".
+  - Each aisle is a Mealie label. When a list is shown, any item without a label gets one from a keyword guess on its name (`src/mealbot/aisles.py`, no AI). The longest matching phrase wins, so "coconut milk" is Pantry and "chicken stock" is Pantry, not Dairy or Meat.
+  - The guess is saved on the Mealie food, so later lists (and the Mealie app) have it too. A label you set yourself in Mealie is never overwritten.
+  - `/aisle set food: aisle:` fixes a wrong guess for good and moves that food's items on the current list. It also works for a free-text item such as "bin bags" (a food is created for it). `/aisle fill` guesses an aisle for every food that has none.
+- **Discord message:** grouped by aisle (Mealie label), then alphabetical; labels outside the aisle list come after, A–Z.
   - Discord allows only 5 rows per message. So the list is shown in pages of up to 25 items, each page as a multi-select whose selected options are the checked items.
   - Page buttons: [◀] [▶] [🔄 Refresh] [Clear checked].
 - **Two-way sync:** ticking an item in Discord updates Mealie.
@@ -196,7 +200,6 @@ mealbot/
 
 ## 8. Not doing for now
 - nutrition
-- store-aisle grouping
 - scheduled reminders
 - AI features
 - multi-household

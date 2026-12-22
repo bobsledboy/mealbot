@@ -16,6 +16,7 @@ Mealie stores everything: recipes, ratings, notes, meal plans, shopping lists an
 | `/plan rules` · `rule-add` · `rule-remove` | Optional rules by Mealie tag, e.g. exactly 1 `fish` night a week, or never `slow` on weekdays. A rule that can't be met is reported, not fatal |
 | `/list make [rebuild]` | Build the week's shopping list from the plan (scaled, merged, staples skipped) |
 | `/list show` · `add-recipe` · `remove-recipe` · `clear-checked` | Shopping list; tick items in the message's menu |
+| `/aisle set food aisle` · `fill` | Fix which supermarket aisle a food is in (lists group by aisle, guessed automatically) |
 | `/staples add` · `remove` · `list` | Foods you always have, which are left off lists |
 | `/help` · `/status` · `/diag` | Help, connection check, and a DMed diagnostic report |
 

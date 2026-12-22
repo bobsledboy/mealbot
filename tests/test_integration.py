@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from mealbot.aisles import label_list, set_aisle
 from mealbot.importer.service import import_text
 from mealbot.mealie.client import MealieClient
 from mealbot.planner.service import PlannedDinner, default_week, dinners, load_candidates, save_dinners, servings_of
@@ -92,6 +93,19 @@ async def test_full_week(mealie: MealieClient):
     sl = await mealie.get_shopping_list(sl["id"])
     assert [i["display"] for i in sl["listItems"]].count("milk") == 0
     assert any(i["display"] == "bin bags" for i in sl["listItems"])
+
+    # aisles are guessed, shown on the items, and remembered on the foods
+    sl = await label_list(mealie, sl)
+    aisles = {i["food"]["name"]: (i.get("label") or {}).get("name") for i in sl["listItems"] if i.get("food")}
+    assert aisles["garlic"] == "Fruit & Veg"
+    garlic = next(f for f in await mealie.all_foods() if f["name"] == "garlic")
+    assert garlic["label"]["name"] == "Fruit & Veg"
+    await set_aisle(mealie, "garlic", "Pantry", sl)  # a correction sticks, on the food and the list
+    sl = await mealie.get_shopping_list(sl["id"])
+    garlic_item = next(i for i in sl["listItems"] if (i.get("food") or {}).get("name") == "garlic")
+    assert garlic_item["label"]["name"] == "Pantry"
+    bin_bags = next(i for i in sl["listItems"] if i["display"] == "bin bags")  # free text gets an aisle too
+    assert bin_bags["label"]["name"] == "Household"
 
     # ratings and made-it feed the planner
     await mealie.set_rating(a.slug, 5)

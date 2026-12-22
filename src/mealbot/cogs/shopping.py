@@ -10,11 +10,12 @@ from mealbot.cogs.common import WEEK_CHOICES, bot_of, recipe_autocomplete, resol
 from mealbot.planner.generate import scale_for
 from mealbot.planner.service import recipe_servings
 from mealbot.planner.week import list_name
-from mealbot.shopping import NoPlanError, build_list, find_list, recipe_scale_on_list, split_items
+from mealbot.shopping import NoPlanError, build_list, find_list, recipe_scale_on_list, split_items, with_aisles
 from mealbot.ui import shopping_view
 
 
 async def post_list(interaction: discord.Interaction, sl: dict, content: str | None = None) -> None:
+    sl = await with_aisles(bot_of(interaction).mealie, sl)
     embed, view = shopping_view.render(sl, 0)
     msg = await interaction.followup.send(content=content, embed=embed, view=view, wait=True)
     await shopping_view.track(bot_of(interaction), sl["id"], msg)
