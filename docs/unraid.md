@@ -80,19 +80,8 @@ Run `/diag` in the meal channel. mealbot DMs you a report with its version, whet
 
 ## Updating
 
-- **mealbot:** Unraid's **Check for Updates** picks up new `:latest` images. To pin a release, use a tag such as `:0.1.0` instead.
-
-### Automatic mealbot updates
-
-Every push to `main` publishes a new `:latest` image. To have Unraid pick it up on its own, use the **Auto Update Applications** plugin and update mealbot only. Mealie stays pinned and is updated by hand.
-1. **Apps** tab → search **Auto Update Applications** → **Install**.
-2. **Settings → Auto Update Applications**. Set **Update applications** to **Yes**.
-3. Set **Update Docker containers** to **Yes**, and choose **Only selected** (or the equivalent per-container list) so that only **mealbot** is ticked. Leave **mealie** off.
-4. Set the schedule to **Custom** with the cron `*/30 * * * *` (every 30 minutes).
-5. Click **Apply**.
-
-Updates arrive after CI has built and published the image, so a push can take a few minutes plus up to 30 for the check. Run `/diag` to see the running mealbot version. If a bad build lands, switch the container to a pinned tag such as `:0.1.0` and turn auto update off for it.
-- **Mealie:** read its release notes first. Check that mealbot's CI passes against the new version (bump the version in `.github/workflows/ci.yml`) before changing the tag on Unraid.
+- **mealbot:** Every push to `main` publishes a new `:latest` image once CI finishes. On the **Docker** tab, click **Check for Updates**. mealbot shows **update ready** when there's a new image; click it and choose **Apply update**. Run `/diag` afterwards to see the running version. To pin a release, use a tag such as `:0.1.0` instead.
+  - If it says **not available** instead, the image may have been built with attestations. The CI build disables these, so re-check after the next successful publish.
 
 ## Backups
 

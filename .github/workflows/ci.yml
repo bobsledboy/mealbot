@@ -68,6 +68,9 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64
+          # Plain single-manifest image: attestation indexes make Unraid show "not available" for updates.
+          provenance: false
+          sbom: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
