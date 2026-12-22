@@ -107,11 +107,11 @@ Staples are foods marked "on hand" in Mealie and are skipped on every list.
 
 ## 4. Weekly plan flow
 
-1. **Choose days.** `/plan week` posts a day picker:
+1. **Choose days.** `/plan week` posts a day picker. It always opens with no days selected; "Use default days" (shown only if you've saved defaults) fills them in:
    ```
    Plan for week of Sun Dec 27
-   [Sun] [Mon] [Tue] [Wed] [Thu] [Fri] [Sat]     ← toggles; your saved defaults are pre-selected
-   [Generate]  [Save days as default]  [Cancel]
+   [Sun] [Mon] [Tue] [Wed] [Thu] [Fri] [Sat]     ← toggles; nothing is selected when it opens
+   [Generate]  [Use default days]  [Save days as default]  [Cancel]
    ```
 2. **Generate a draft.** The bot picks one dinner per selected day, using only saved recipes:
    - no repeats within the week

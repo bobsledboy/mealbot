@@ -31,7 +31,8 @@ class PlanSession(discord.ui.View):
         self.bot = bot
         self.user_id = user_id
         self.start = start
-        self.days: set[int] = set(prefs.days)
+        self.default_days = tuple(prefs.days)
+        self.days: set[int] = set()  # the picker always opens with nothing selected
         self.servings = prefs.servings
         self.candidates = candidates
         self.group_slug = group_slug
@@ -72,6 +73,8 @@ class PlanSession(discord.ui.View):
                 self.add_item(_DayToggle(d, d in self.days, row=0 if d < 5 else 1))
             self.add_item(_Action("generate", "Generate", discord.ButtonStyle.success, row=2,
                                   disabled=not self.days))
+            if self.default_days:
+                self.add_item(_Action("use_defaults", "Use default days", discord.ButtonStyle.secondary, row=2))
             self.add_item(_Action("save_days", "Save days as default", discord.ButtonStyle.secondary, row=2))
             self.add_item(_Action("cancel", "Cancel", discord.ButtonStyle.danger, row=2))
         elif self.stage == "draft":
@@ -167,12 +170,15 @@ class _Action(discord.ui.Button["PlanSession"]):
         view = self.view
         if self.action in ("generate", "regenerate"):
             view.generate()
+        elif self.action == "use_defaults":
+            view.days = set(view.default_days)
         elif self.action == "back":
             view.stage = "days"
         elif self.action == "save_days":
             prefs = view.bot.state.prefs(view.user_id)
             prefs.days = tuple(sorted(view.days))
             view.bot.state.save_prefs(view.user_id, prefs)
+            view.default_days = prefs.days
             await view.refresh(interaction)
             await interaction.followup.send("Saved these days as your default.", ephemeral=True)
             return
