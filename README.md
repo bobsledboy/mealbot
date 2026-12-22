@@ -25,7 +25,7 @@ Plans pick from saved recipes only. They avoid repeats within the week, use reci
 
 See **[docs/unraid.md](docs/unraid.md)** for the full Unraid walkthrough. In short:
 
-1. Run Mealie and mealbot with [`compose.yaml`](compose.yaml) (Compose Manager plugin), or with Mealie from Community Apps plus the [`unraid/mealbot.xml`](unraid/mealbot.xml) template.
+1. Run Mealie and mealbot with [`compose.yaml`](compose.yaml) (Compose Manager plugin), or with the Mealie template in [`docs/unraid.md`](docs/unraid.md) plus the [`unraid/mealbot.xml`](unraid/mealbot.xml) template.
 2. Set `DISCORD_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_CHANNEL_ID`, `MEALIE_URL`, `MEALIE_TOKEN` and `TZ`.
 
 Images are built by GitHub Actions and pushed to `ghcr.io/bobsledboy/mealbot`:

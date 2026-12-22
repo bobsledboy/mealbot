@@ -56,6 +56,13 @@ async def test_plan_session_flow():
     cands = [Candidate(str(i), f"r{i}", f"Recipe {i}", 2) for i in range(10)]
     s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 2, 4), 4), cands, "home")
     assert sum(1 for c in s.children if c.row in (0, 1)) == 7  # day toggles
+    assert "**none**" in s.embed().description  # picker opens with nothing selected
+    assert s.default_days == (0, 2, 4)
+    assert next(c for c in s.children if getattr(c, "action", "") == "generate").disabled
+    defaults = next(c for c in s.children if getattr(c, "action", "") == "use_defaults")
+    assert defaults.label == "Use default days"
+    s.days = set(s.default_days)
+    s._build()
     assert "Sun, Tue, Thu" in s.embed().description
     s.generate()
     s._build()
@@ -76,3 +83,8 @@ async def test_make_list_button_round_trip():
     b = MakeListButton(dt.date(2026, 12, 27))
     m = re.fullmatch(MakeListButton.__discord_ui_compiled_template__, b.custom_id)
     assert m and m["start"] == "2026-12-27"
+
+
+async def test_no_defaults_button_without_saved_days():
+    s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((), 4), [], "home")
+    assert not any(getattr(c, "action", "") == "use_defaults" for c in s.children)

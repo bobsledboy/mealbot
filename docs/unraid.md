@@ -1,36 +1,45 @@
 # Setting up mealbot on Unraid
 
-You'll need about 15 minutes. You'll end up with two containers: **Mealie** (recipes, plans and lists, with a web UI) and **mealbot** (the Discord side).
+You'll need about 15 minutes. You'll end up with two containers: **Mealie** (recipes, plans and lists, with a web UI) and **mealbot** (the Discord side). The mealbot image at `ghcr.io/bobsledboy/mealbot` is public, so no registry login is needed.
 
-## 1. Make the image pullable
+## 1. Mealie
 
-The repository is private, so its GHCR image is private too. Pick one option:
+Community Apps has no entry that uses the official Mealie image, so add a template from the Unraid terminal. Change the IP on the first line to your server's:
 
-- **Make the image public (simplest).** On GitHub, go to your profile → **Packages** → **mealbot** → **Package settings** → **Change visibility** → Public. The code stays private; only the built image is public, and it contains no secrets.
-- **Or log Unraid in to GHCR.** Create a GitHub token with only `read:packages`, then run this once in the Unraid terminal:
-  ```bash
-  docker login ghcr.io -u bobsledboy
-  ```
+```bash
+IP=192.168.1.10
+cat > /boot/config/plugins/dockerMan/templates-user/my-mealie.xml <<EOF
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>mealie</Name>
+  <Repository>ghcr.io/mealie-recipes/mealie:v3.33.0</Repository>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <WebUI>http://[IP]:[PORT:9000]/</WebUI>
+  <Config Name="Web UI" Target="9000" Default="9925" Mode="tcp" Type="Port" Display="always" Required="true" Mask="false">9925</Config>
+  <Config Name="Data" Target="/app/data" Default="/mnt/user/appdata/mealie" Mode="rw" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/mealie</Config>
+  <Config Name="Base URL" Target="BASE_URL" Type="Variable" Display="always" Required="true" Mask="false">http://$IP:9925</Config>
+  <Config Name="PUID" Target="PUID" Type="Variable" Display="always" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Type="Variable" Display="always" Required="true" Mask="false">100</Config>
+  <Config Name="Time zone" Target="TZ" Type="Variable" Display="always" Required="true" Mask="false">Australia/Perth</Config>
+  <Config Name="Allow signup" Target="ALLOW_SIGNUP" Type="Variable" Display="always" Required="true" Mask="false">false</Config>
+</Container>
+EOF
+```
 
-The package appears after the first successful CI run on `main`, under the repo's **Actions** tab.
+Then go to **Docker → Add Container**, pick **mealie** under **Template**, check **Base URL**, and click **Apply**. Change the time zone if you're not in Perth.
 
-## 2. Mealie
+The tag is pinned to `v3.33.0`. mealbot is tested against this version; update deliberately.
 
-**Option A: Community Apps.** Install **Mealie** and set:
-- Port `9925` → container `9000`
-- `BASE_URL` = `http://<your-server-ip>:9925`
-- `ALLOW_SIGNUP` = `false`
-- `PUID` = `99`, `PGID` = `100`
-- The repository tag pinned to `v3.33.0`. mealbot is tested against this version; update deliberately.
+Prefer Compose? Use [`compose.yaml`](../compose.yaml) in step 3, which runs both containers.
 
-**Option B: Compose.** Use [`compose.yaml`](../compose.yaml) in step 4, which runs both containers.
-
-Then:
+Once Mealie is up:
 1. Open Mealie and log in with `changeme@example.com` / `MyPassword`. Change the email and password straight away.
 2. Optionally create a separate **mealbot** user in your household. The bot's ratings and "made it" marks belong to whichever user owns the token.
 3. Go to **profile → API Tokens**, create a token named `mealbot`, and copy it.
 
-## 3. Discord bot
+## 2. Discord bot
 
 1. Go to <https://discord.com/developers/applications>, click **New Application** and name it `mealbot`.
 2. Under **Bot**, click **Reset Token** and copy the token. No privileged intents are needed.
@@ -40,10 +49,13 @@ Then:
 4. Open the generated URL and add the bot to your server.
 5. In Discord, turn on **Settings → Advanced → Developer Mode**. Then right-click your server → **Copy Server ID**, and right-click the meal channel → **Copy Channel ID**.
 
-## 4. mealbot
+## 3. mealbot
 
 **Option A: template.**
-1. Copy [`unraid/mealbot.xml`](../unraid/mealbot.xml) to `/boot/config/plugins/dockerMan/templates-user/my-mealbot.xml`.
+1. In the Unraid terminal, download the template:
+   ```bash
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-mealbot.xml https://raw.githubusercontent.com/bobsledboy/mealbot/main/unraid/mealbot.xml
+   ```
 2. Go to **Docker → Add Container** and pick **mealbot** from the template list.
 3. Fill in the tokens and IDs. Set **Mealie URL** to `http://<your-server-ip>:9925`.
 
@@ -53,9 +65,9 @@ Then:
 3. Create the stack's `.env` from [`.env.example`](../.env.example).
 4. Click **Compose Up**.
 
-Set `TZ` to your time zone (e.g. `America/New_York`). Otherwise "this week" is calculated in UTC.
+Set `TZ` to your time zone (e.g. `Australia/Perth`). Otherwise "this week" is calculated in UTC.
 
-## 5. Check it works
+## 4. Check it works
 
 In your meal channel:
 1. Run `/status`. It should say it's connected to Mealie.
@@ -68,11 +80,20 @@ Run `/diag` in the meal channel. mealbot DMs you a report with its version, whet
 
 ## Updating
 
-- **mealbot:** Unraid's **Check for Updates** picks up new `:latest` images. To pin a release, use a tag such as `:0.1.0` instead.
-- **Mealie:** read its release notes first. Check that mealbot's CI passes against the new version (bump the version in `.github/workflows/ci.yml`) before changing the tag on Unraid.
+- **mealbot:** Every push to `main` publishes a new `:latest` image once CI finishes. On the **Docker** tab, click **Check for Updates**. mealbot shows **update ready** when there's a new image; click it and choose **Apply update**. Run `/diag` afterwards to see the running version. To pin a release, use a tag such as `:0.1.0` instead.
+  - If it says **not available** instead, the image may have been built with attestations. The CI build disables these, so re-check after the next successful publish.
 
 ## Backups
 
-- Mealie keeps everything in `/mnt/user/appdata/mealie`. Its **Admin → Backups** page makes a full backup zip you can restore.
-- mealbot's only state is `/mnt/user/appdata/mealbot/mealbot.db`, which holds your default days and servings.
-- The **Appdata Backup** plugin covers both folders.
+What needs saving:
+- Mealie: `/mnt/user/appdata/mealie` (all recipes, plans and lists).
+- mealbot: `/mnt/user/appdata/mealbot`, which holds `mealbot.db` with your default days and servings.
+
+Set up the **Appdata Backup** plugin:
+1. **Apps** tab → search **Appdata Backup** → **Install**. (Not the deprecated "CA Appdata Backup / Restore".)
+2. **Settings → Appdata Backup**. Set the **backup destination** to a share on a different disk from appdata, such as the array.
+3. In the container list, make sure **mealie** and **mealbot** are not excluded, and leave **stop container before backup** on so Mealie's database is copied cleanly.
+4. Turn on a **schedule** (for example weekly at 3 AM) and set how many backups to keep (for example 4).
+5. Click **Apply**, then **Backup now** once, and check the destination has a dated folder containing both containers.
+
+Before any Mealie update, also make a restorable zip from **Admin → Backups → Create** inside Mealie.
