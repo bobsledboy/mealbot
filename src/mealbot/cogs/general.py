@@ -16,7 +16,7 @@ HELP = """\
 `/recipe import url` — import from a web page
 `/recipe paste [file]` — add from pasted text (see `/help paste`)
 `/recipe search query` · `/recipe show name`
-`/recipe rate` · `/recipe note` · `/recipe made` · `/recipe tag` · `/recipe delete`
+`/recipe rate` · `/recipe note` · `/recipe made` · `/recipe tag` · `/recipe metric` · `/recipe delete`
 
 **Dinner plan**
 `/plan week` — pick days, get a draft, swap meals, confirm
@@ -27,7 +27,8 @@ HELP = """\
 
 **Shopping list**
 `/list make [rebuild]` — from the week's plan
-`/list show` · `/list add-recipe` · `/list remove-recipe` · `/list clear-checked`
+`/list show` · `/list add items` · `/list add-recipe` · `/list remove-recipe` · `/list clear-checked`
+`/aisle set food aisle` · `/aisle fill` — fix which supermarket aisle a food is in
 
 **Staples** (always left off lists)
 `/staples add food` · `/staples remove food` · `/staples list`

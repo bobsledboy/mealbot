@@ -57,7 +57,6 @@ def days_text(days: tuple[int, ...]) -> str:
 class Miss:
     rule: Rule
     count: int
-    planned_days: int  # planned days the rule applies to
     available: int  # saved recipes carrying the tag
 
     @property

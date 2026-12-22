@@ -11,11 +11,12 @@ Mealie stores everything: recipes, ratings, notes, meal plans, shopping lists an
 | `/recipe import url` | Scrape a recipe page into Mealie and structure its ingredients |
 | `/recipe paste [file]` | Add a recipe from text: the simple template (see `/help paste`) or schema.org JSON |
 | `/recipe search` · `show` · `rate` · `note` · `made` · `tag` · `delete` | Manage recipes |
-| `/plan week` | Pick days (your defaults are preselected), get a draft, 🔁 swap days, confirm into Mealie |
+| `/recipe metric [name]` | Convert a recipe (or all saved recipes) to metric. Imports offer this automatically |
+| `/plan week` | Pick days (or use your saved defaults), get a draft, 🔁 swap days, confirm into Mealie |
 | `/plan show` · `set` · `clear` · `defaults` | View or adjust the plan; set your default days and servings |
 | `/plan rules` · `rule-add` · `rule-remove` | Optional rules by Mealie tag, e.g. exactly 1 `fish` night a week, or never `slow` on weekdays. A rule that can't be met is reported, not fatal |
 | `/list make [rebuild]` | Build the week's shopping list from the plan (scaled, merged, staples skipped) |
-| `/list show` · `add-recipe` · `remove-recipe` · `clear-checked` | Shopping list; tick items in the message's menu |
+| `/list show` · `add items` · `add-recipe` · `remove-recipe` · `clear-checked` | Shopping list, grouped by aisle; add your own items; tick items in the message's menu. Everyone in the channel shares one list |
 | `/aisle set food aisle` · `fill` | Fix which supermarket aisle a food is in (lists group by aisle, guessed automatically) |
 | `/staples add` · `remove` · `list` | Foods you always have, which are left off lists |
 | `/help` · `/status` · `/diag` | Help, connection check, and a DMed diagnostic report |
@@ -44,6 +45,7 @@ Images are built by GitHub Actions and pushed to `ghcr.io/bobsledboy/mealbot`:
 | `MEALIE_TOKEN` | yes | | A Mealie API token |
 | `MEALIE_PUBLIC_URL` | | `MEALIE_URL` | Mealie's address in your browser, for links |
 | `DEFAULT_SERVINGS` | | `4` | Servings per dinner until changed with `/plan defaults` |
+| `LOG_LEVEL` | | `INFO` | Log verbosity |
 | `RECENT_DAYS` | | `14` | How long a made or planned recipe counts as "recent" |
 | `TZ` | | `Etc/UTC` | Your time zone, so "this week" is right |
 | `PUID` / `PGID` | | `99` / `100` | User the bot runs as |
