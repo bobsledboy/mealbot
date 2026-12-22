@@ -171,6 +171,12 @@ class MealieClient:
     async def update_food(self, food: dict) -> dict:
         return await self._request("PUT", f"/foods/{food['id']}", json=food)
 
+    async def labels(self) -> list[dict]:
+        return await self._get_all("/groups/labels")
+
+    async def create_label(self, name: str, color: str = "#959595") -> dict:
+        return await self._request("POST", "/groups/labels", json={"name": name, "color": color})
+
     async def all_units(self) -> list[dict]:
         return await self._get_all("/units")
 
