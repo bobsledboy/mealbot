@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from mealbot.cogs.common import bot_of, group_slug, recipe_autocomplete
+from mealbot.importer.metric import metricize
 from mealbot.importer.service import ImportResult, import_text, import_url
 from mealbot.mealie.client import MealieError
 from mealbot.ui.embeds import attach_image, recipe_embed, recipe_url
@@ -149,6 +150,21 @@ class Recipes(commands.GroupCog, group_name="recipe", group_description="Import 
         await bot.mealie.patch_recipe(name, {"tags": current})
         await interaction.followup.send(
             f"🏷️ **{recipe['name']}** tags: {', '.join(t['name'] for t in current) or 'none'}")
+
+    @app_commands.command(description="Convert a recipe (or all saved recipes) to metric")
+    @app_commands.autocomplete(name=recipe_autocomplete)
+    @app_commands.describe(name="Leave empty to convert every saved recipe")
+    async def metric(self, interaction: discord.Interaction, name: str | None = None) -> None:
+        await interaction.response.defer(thinking=True)
+        mealie = bot_of(interaction).mealie
+        if name:
+            recipe = await metricize(mealie, name)
+            await send_recipe(interaction, name, content="📏 Converted to metric.", recipe=recipe)
+            return
+        slugs = [r["slug"] for r in await mealie.all_recipes()]
+        for slug in slugs:
+            await metricize(mealie, slug)
+        await interaction.followup.send(f"📏 Checked {len(slugs)} recipes and converted any US measures to metric.")
 
     @app_commands.command(description="Delete a recipe")
     @app_commands.autocomplete(name=recipe_autocomplete)

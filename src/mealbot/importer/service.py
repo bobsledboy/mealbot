@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass
 
 from mealbot.importer.ingredients import NormalizeResult, normalize_ingredients
+from mealbot.importer.metric import metricize
 from mealbot.importer.template import ParsedRecipe, looks_like_json, parse_template
 from mealbot.mealie.client import MealieClient
 
@@ -20,7 +21,8 @@ class ImportResult:
 
 async def _finish(client: MealieClient, slug: str) -> ImportResult:
     result: NormalizeResult = await normalize_ingredients(client, slug)
-    return ImportResult(slug, result.recipe, result.unparsed, result.new_foods)
+    recipe = await metricize(client, slug)
+    return ImportResult(slug, recipe, result.unparsed, result.new_foods)
 
 
 async def import_url(client: MealieClient, url: str) -> ImportResult:
