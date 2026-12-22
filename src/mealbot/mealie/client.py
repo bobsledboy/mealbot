@@ -223,6 +223,12 @@ class MealieClient:
             json={"recipeDecrementQuantity": scale},
         )
 
+    async def add_list_items(self, list_id: str, notes: list[str]) -> None:
+        """Add free-text items (milk, bin bags…) that aren't tied to a recipe."""
+        if notes:
+            body = [{"shoppingListId": list_id, "note": n, "isFood": False, "quantity": 0} for n in notes]
+            await self._request("POST", "/households/shopping/items/create-bulk", json=body)
+
     async def update_list_items(self, items: list[dict]) -> None:
         if items:
             await self._request("PUT", "/households/shopping/items", json=items)

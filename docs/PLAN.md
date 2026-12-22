@@ -89,6 +89,7 @@ The bot's `/help paste` command outputs a ready-made prompt you can give your ch
 **Shopping list**
 - `/list make [week:]` — builds the list from the confirmed plan (details in §5).
 - `/list show`
+- `/list add items:` — your own items (milk, bin bags), comma-separated. The list message also has an **➕ Add item** button.
 - `/list add-recipe name:`
 - `/list remove-recipe name:`
 - `/list clear-checked`
@@ -190,7 +191,6 @@ mealbot/
 - plan rules
 - nutrition
 - store-aisle grouping
-- ad-hoc list items
 - scheduled reminders
 - AI features
 - multi-household
@@ -219,3 +219,5 @@ What building it showed, beyond §2:
 - **Draft plans live in memory for 30 minutes.** A restart drops an unconfirmed draft. Confirmed plans, and the shopping-list and "Make shopping list" buttons, keep working after a restart because their state is in their IDs.
 - **Re-planning a week** replaces dinners only on the days you pick. If the list already exists, `/list make` returns it unchanged; `rebuild:True` remakes it from the current plan.
 - **Running Mealie from source needs NLTK data for the parser.** The official Docker image already includes it.
+
+- **Sharing a list.** Everyone in the channel uses the same Mealie list. Ticking only changes items you actually toggled, so an out-of-date message can't undo someone else's ticks. When anyone changes the list, the bot also refreshes the newest list message it posted (remembered in memory until a restart); older messages update when you press 🔄 Refresh or use them.

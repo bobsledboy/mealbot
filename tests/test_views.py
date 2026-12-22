@@ -76,3 +76,41 @@ async def test_make_list_button_round_trip():
     b = MakeListButton(dt.date(2026, 12, 27))
     m = re.fullmatch(MakeListButton.__discord_ui_compiled_template__, b.custom_id)
     assert m and m["start"] == "2026-12-27"
+
+
+class FakeMealie:
+    def __init__(self, sl):
+        self.sl, self.updated = sl, []
+
+    async def get_shopping_list(self, list_id):
+        return self.sl
+
+    async def update_list_items(self, items):
+        self.updated = [(i["id"], i["checked"]) for i in items]
+
+
+async def test_stale_select_does_not_undo_other_users_ticks():
+    # Ryan's message was drawn with nothing ticked. Maddie then ticked item 1 (now checked in Mealie).
+    # Ryan ticks item 0 on his stale message: item 1 must stay ticked.
+    _, view = shopping_view.render(make_list(3), 0)
+    select = components(view)[0]
+    inst = await CheckSelect.from_custom_id(None, select, re.fullmatch(CheckSelect.__discord_ui_compiled_template__,
+                                                                      select.custom_id))
+    mealie = FakeMealie(make_list(3, checked={1}))
+    calls = []
+
+    async def noop(*a, **k):
+        calls.append(1)
+
+    interaction = SimpleNamespace(
+        response=SimpleNamespace(defer=noop), data={"values": ["i0"]}, message=SimpleNamespace(id=1),
+        client=SimpleNamespace(mealie=mealie, list_messages={}), edit_original_response=noop)
+    await inst.callback(interaction)
+    assert mealie.updated == [("i0", True)]
+
+
+async def test_add_button_and_item_splitting():
+    from mealbot.shopping import split_items
+    assert split_items("milk, bin bags\nbread,, ") == ["milk", "bin bags", "bread"]
+    _, view = shopping_view.render(make_list(2), 0)
+    assert any(c.custom_id.endswith(":add") for c in components(view) if isinstance(c, discord.ui.Button))

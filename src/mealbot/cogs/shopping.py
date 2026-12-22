@@ -10,13 +10,14 @@ from mealbot.cogs.common import WEEK_CHOICES, bot_of, recipe_autocomplete, resol
 from mealbot.planner.generate import scale_for
 from mealbot.planner.service import recipe_servings
 from mealbot.planner.week import list_name
-from mealbot.shopping import NoPlanError, build_list, find_list, recipe_scale_on_list
+from mealbot.shopping import NoPlanError, build_list, find_list, recipe_scale_on_list, split_items
 from mealbot.ui import shopping_view
 
 
 async def post_list(interaction: discord.Interaction, sl: dict, content: str | None = None) -> None:
     embed, view = shopping_view.render(sl, 0)
-    await interaction.followup.send(content=content, embed=embed, view=view)
+    msg = await interaction.followup.send(content=content, embed=embed, view=view, wait=True)
+    await shopping_view.track(bot_of(interaction), sl["id"], msg)
 
 
 async def send_list_for_week(interaction: discord.Interaction, start: dt.date, rebuild: bool) -> None:
@@ -75,6 +76,23 @@ class Shopping(commands.GroupCog, group_name="list", group_description="Shopping
         await bot.mealie.add_recipes_to_list(sl["id"], [(recipe["id"], scale_for(recipe_servings(recipe), servings))])
         sl = await bot.mealie.get_shopping_list(sl["id"])
         await post_list(interaction, sl, f"Added **{recipe['name']}** (serves {servings}).")
+
+    @app_commands.command(description="Add your own items (milk, bin bags…) to the list")
+    @app_commands.describe(items="One or more items, separated by commas")
+    @app_commands.choices(week=WEEK_CHOICES)
+    async def add(self, interaction: discord.Interaction, items: str,
+                  week: app_commands.Choice[str] | None = None) -> None:
+        await interaction.response.defer(thinking=True)
+        bot = bot_of(interaction)
+        notes = split_items(items)
+        if not notes:
+            await interaction.followup.send("Tell me what to add, e.g. `/list add items:milk, bin bags`.")
+            return
+        start = await resolve_week(bot, week)
+        sl = await _list_or_new(bot, start)
+        await bot.mealie.add_list_items(sl["id"], notes)
+        sl = await bot.mealie.get_shopping_list(sl["id"])
+        await post_list(interaction, sl, f"{interaction.user.display_name} added: {', '.join(notes)}")
 
     @app_commands.command(name="remove-recipe", description="Take a recipe's ingredients off the list")
     @app_commands.autocomplete(name=recipe_autocomplete)

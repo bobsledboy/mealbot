@@ -55,3 +55,9 @@ def recipe_scale_on_list(sl: dict, recipe_id: str) -> float | None:
         if ref.get("recipeId") == recipe_id:
             return ref.get("recipeQuantity") or 1
     return None
+
+
+def split_items(text: str) -> list[str]:
+    """'milk, bin bags' or one per line -> ['milk', 'bin bags'] (max 25, 100 chars each)."""
+    parts = [p.strip() for line in text.splitlines() for p in line.split(",")]
+    return [p[:100] for p in parts if p][:25]
