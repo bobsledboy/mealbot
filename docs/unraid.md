@@ -91,7 +91,7 @@ Every push to `main` publishes a new `:latest` image. To have Unraid pick it up 
 4. Set the schedule to **Custom** with the cron `*/30 * * * *` (every 30 minutes).
 5. Click **Apply**.
 
-Updates arrive after CI has built and published the image, so a push can take a few minutes plus up to 30 for the check. Run `/status` to see the running version. If a bad build lands, switch the container to a pinned tag such as `:0.1.0` and turn auto update off for it.
+Updates arrive after CI has built and published the image, so a push can take a few minutes plus up to 30 for the check. Run `/diag` to see the running mealbot version. If a bad build lands, switch the container to a pinned tag such as `:0.1.0` and turn auto update off for it.
 - **Mealie:** read its release notes first. Check that mealbot's CI passes against the new version (bump the version in `.github/workflows/ci.yml`) before changing the tag on Unraid.
 
 ## Backups
