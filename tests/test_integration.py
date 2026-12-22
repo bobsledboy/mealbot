@@ -81,6 +81,18 @@ async def test_full_week(mealie: MealieClient):
     names = {i["food"]["name"] for i in sl["listItems"] if i.get("food")}
     assert "spaghetti" not in names and "garlic" in names
 
+    # free-text items (milk, bin bags) sit alongside recipe items and can be ticked and cleared
+    await mealie.add_list_items(sl["id"], ["milk", "bin bags"])
+    sl = await mealie.get_shopping_list(sl["id"])
+    own = {i["display"]: i for i in sl["listItems"] if i["display"] in ("milk", "bin bags")}
+    assert set(own) == {"milk", "bin bags"} and not own["milk"]["checked"]
+    own["milk"]["checked"] = True
+    await mealie.update_list_items([own["milk"]])
+    await mealie.delete_list_items([own["milk"]["id"]])
+    sl = await mealie.get_shopping_list(sl["id"])
+    assert [i["display"] for i in sl["listItems"]].count("milk") == 0
+    assert any(i["display"] == "bin bags" for i in sl["listItems"])
+
     # ratings and made-it feed the planner
     await mealie.set_rating(a.slug, 5)
     await mealie.set_last_made(b.slug, dt.datetime.now(dt.UTC))
