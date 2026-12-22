@@ -11,7 +11,6 @@ Mealie stores everything: recipes, ratings, notes, meal plans, shopping lists an
 | `/recipe import url` | Scrape a recipe page into Mealie and structure its ingredients |
 | `/recipe paste [file]` | Add a recipe from text: the simple template (see `/help paste`) or schema.org JSON |
 | `/recipe search` · `show` · `rate` · `note` · `made` · `tag` · `delete` | Manage recipes |
-| `/recipe metric [name]` | Convert a recipe (or all saved recipes) to metric. Imports offer this automatically |
 | `/plan week` | Pick days (or use your saved defaults), get a draft, 🔁 swap days, confirm into Mealie |
 | `/plan show` · `set` · `clear` · `defaults` | View or adjust the plan; set your default days and servings |
 | `/plan rules` · `rule-add` · `rule-remove` | Optional rules by Mealie tag, e.g. exactly 1 `fish` night a week, or never `slow` on weekdays. A rule that can't be met is reported, not fatal |

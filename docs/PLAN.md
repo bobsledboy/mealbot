@@ -59,7 +59,6 @@ Discord channel  <──>  mealbot container (Python 3.12, discord.py 2.x)
 - `/recipe note name: text:`
 - `/recipe made name:`
 - `/recipe tag name: tags:`
-- `/recipe metric [name:]` — converts one recipe, or all saved recipes, to metric (see §10).
 - `/recipe delete name:` — asks for confirmation.
 
 **Paste template.** You'd ask your photo-reading chatbot to output exactly this:
@@ -228,7 +227,7 @@ Phases 0–6 are built, plus own list items, aisle grouping, plan rules, metric 
 
 What building it showed, beyond §2:
 - **Mealie imports ingredients as plain text.** The bot runs Mealie's NLP parser (`POST /parser/ingredients`, no AI) after every import. It matches results to existing foods and units, creates missing ones, and saves the structured ingredients. Lines the parser is less than 85% sure of stay as plain text, so "salt and pepper to taste" isn't cut down to just "salt".
-- **Recipes are stored in metric.** On import the bot says what measures it thinks the recipe uses (US, metric cups or UK, guessed from the site's domain) and offers buttons to convert with US, metric-cup or UK measures, or leave it. Recipes with no non-metric units are left alone. Each ingredient with a US/imperial unit is converted. A metric amount already in the source line ("1 cup (240 ml) milk") is used as is. Otherwise the bot converts with US measures (cup 240 ml, tbsp 15 ml, oz 28 g, lb 454 g), rounded to kitchen amounts. Sites ending `.au` keep cups and tablespoons, since those are already metric there (250 ml, 20 ml). Teaspoons stay. Oven temperatures in the method change from °F to °C. Mealie's scraper doesn't expose a site's metric toggle, so the bot can't scrape a separate metric version. `/recipe metric` converts one recipe, or all saved recipes if no name is given.
+- **Recipes are stored in metric.** On import the bot says what measures it thinks the recipe uses (US, metric cups or UK, guessed from the site's domain) and offers buttons to convert with US, metric-cup or UK measures, or leave it. Recipes with no non-metric units are left alone. Each ingredient with a US/imperial unit is converted. A metric amount already in the source line ("1 cup (240 ml) milk") is used as is. Otherwise the bot converts with US measures (cup 240 ml, tbsp 15 ml, oz 28 g, lb 454 g), rounded to kitchen amounts. Sites ending `.au` keep cups and tablespoons, since those are already metric there (250 ml, 20 ml). Teaspoons stay. Oven temperatures in the method change from °F to °C. Mealie's scraper doesn't expose a site's metric toggle, so the bot can't scrape a separate metric version. There is no standalone convert command: the choice is only offered when a recipe is imported or pasted.
 - **"Last made" is per household.** It lives at `/households/self/recipes/{slug}`, not on the recipe. The planner finds recent recipes with `queryFilter=lastMade >= "<date>"`, plus meal-plan entries from the last 14 days.
 - **Servings are stored on the plan entry** as `recipeScale`. The shopping list uses the same scale, so plan, list and Mealie's UI all agree.
 - **Default week.** Commands that take a week (`/plan show|set|clear`, `/list …`) default to next week if it already has dinners, otherwise this week. `/plan week` defaults to the coming Sunday.

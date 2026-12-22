@@ -206,21 +206,6 @@ class Recipes(commands.GroupCog, group_name="recipe", group_description="Import 
         await interaction.followup.send(
             f"🏷️ **{recipe['name']}** tags: {', '.join(t['name'] for t in current) or 'none'}")
 
-    @app_commands.command(description="Convert a recipe (or all saved recipes) to metric")
-    @app_commands.autocomplete(name=recipe_autocomplete)
-    @app_commands.describe(name="Leave empty to convert every saved recipe")
-    async def metric(self, interaction: discord.Interaction, name: str | None = None) -> None:
-        await interaction.response.defer(thinking=True)
-        mealie = bot_of(interaction).mealie
-        if name:
-            recipe = await metricize(mealie, name)
-            await send_recipe(interaction, name, content="📏 Converted to metric.", recipe=recipe)
-            return
-        slugs = [r["slug"] for r in await mealie.all_recipes()]
-        for slug in slugs:
-            await metricize(mealie, slug)
-        await interaction.followup.send(f"📏 Checked {len(slugs)} recipes and converted any US measures to metric.")
-
     @app_commands.command(description="Delete a recipe")
     @app_commands.autocomplete(name=recipe_autocomplete)
     async def delete(self, interaction: discord.Interaction, name: str) -> None:

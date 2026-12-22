@@ -16,7 +16,7 @@ HELP = """\
 `/recipe import url` — import from a web page
 `/recipe paste [file]` — add from pasted text (see `/help paste`)
 `/recipe search query` · `/recipe show name`
-`/recipe rate` · `/recipe note` · `/recipe made` · `/recipe tag` · `/recipe metric` · `/recipe delete`
+`/recipe rate` · `/recipe note` · `/recipe made` · `/recipe tag` · `/recipe delete`
 
 **Dinner plan**
 `/plan week` — pick days, get a draft, swap meals, confirm
