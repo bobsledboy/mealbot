@@ -54,6 +54,14 @@ _UK = {**_US, "cup": 250, "pint": 570, "quart": 1140, "gallon": 4560, "floz": 28
 _KEEP_IN_REGION = {"au": {"cup", "tbsp"}}
 
 
+# Choices offered on import: key -> label.
+REGIONS = {
+    "us": "US measures (cup 240 ml, tbsp 15 ml)",
+    "au": "Metric cups (cup 250 ml, tbsp 20 ml)",
+    "uk": "UK measures (cup 250 ml, tbsp 15 ml)",
+}
+
+
 def region_of(url: str | None) -> str:
     host = (urlparse(url or "").hostname or "").lower()
     if host.endswith(".au"):
@@ -98,6 +106,28 @@ class Conversion:
     note: str | None = None  # replacement note, if the metric amount was lifted from the text
 
 
+@dataclass
+class Detection:
+    region: str  # best guess, a key of REGIONS
+    units: list[str]  # non-metric units found, e.g. ["cup", "ounce"]
+    temperatures: bool  # method has °F oven temperatures
+
+    @property
+    def already_metric(self) -> bool:
+        return not self.units and not self.temperatures
+
+
+def detect(recipe: dict) -> Detection:
+    units: list[str] = []
+    for ing in recipe.get("recipeIngredient") or []:
+        key = _unit_key(ing.get("unit"))
+        if key and (ing["unit"].get("name") or key) not in units:
+            units.append(ing["unit"].get("name") or key)
+    temps = any(convert_temperatures(st.get("text") or "") != (st.get("text") or "")
+                for st in recipe.get("recipeInstructions") or [])
+    return Detection(region_of(recipe.get("orgURL")), units, temps)
+
+
 def convert_ingredient(ing: dict, region: str) -> Conversion | None:
     """The metric version of one structured ingredient, or None if it needs no change."""
     key = _unit_key(ing.get("unit"))
@@ -135,9 +165,9 @@ def convert_temperatures(text: str) -> str:
     return _FAHRENHEIT.sub(repl, text)
 
 
-async def make_metric(client: MealieClient, recipe: dict) -> bool:
+async def make_metric(client: MealieClient, recipe: dict, region: str | None = None) -> bool:
     """Convert a recipe (dict from Mealie) in place. Returns True if anything changed."""
-    region = region_of(recipe.get("orgURL"))
+    region = region or region_of(recipe.get("orgURL"))
     changed = False
 
     pending = [(ing, c) for ing in recipe.get("recipeIngredient") or [] if (c := convert_ingredient(ing, region))]
@@ -157,9 +187,9 @@ async def make_metric(client: MealieClient, recipe: dict) -> bool:
     return changed
 
 
-async def metricize(client: MealieClient, slug: str) -> dict:
+async def metricize(client: MealieClient, slug: str, region: str | None = None) -> dict:
     """Fetch, convert and save one recipe. Returns the (possibly updated) recipe."""
     recipe = await client.get_recipe(slug)
-    if await make_metric(client, recipe):
+    if await make_metric(client, recipe, region):
         recipe = await client.update_recipe(slug, recipe)
     return recipe

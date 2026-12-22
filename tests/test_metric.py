@@ -71,3 +71,11 @@ async def test_make_metric_recipe():
     assert recipe["recipeIngredient"][1]["unit"] is TSP
     assert recipe["recipeInstructions"][0]["text"] == "Preheat oven to 200°C."
     assert not await make_metric(Fake(), recipe)
+
+
+def test_detect():
+    from mealbot.importer.metric import detect
+    d = detect({"orgURL": "https://x.com.au/r", "recipeIngredient": [{"unit": CUP}, {"unit": TSP}],
+                "recipeInstructions": [{"text": "Bake at 350°F"}]})
+    assert (d.region, d.units, d.temperatures, d.already_metric) == ("au", ["cup"], True, False)
+    assert detect({"recipeIngredient": [{"unit": TSP}, {"unit": None}]}).already_metric
