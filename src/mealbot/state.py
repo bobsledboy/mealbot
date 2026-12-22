@@ -6,6 +6,8 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+from mealbot.planner.rules import Rule
+
 DEFAULT_DAYS = (0, 1, 2, 3, 4, 5, 6)
 
 
@@ -27,6 +29,14 @@ class State:
                 days TEXT NOT NULL,
                 servings INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS plan_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                discord_user_id INTEGER NOT NULL,
+                tag TEXT NOT NULL,
+                min_count INTEGER NOT NULL,
+                max_count INTEGER,
+                days TEXT NOT NULL
+            );
             """
         )
         self._db.commit()
@@ -47,6 +57,27 @@ class State:
             (user_id, ",".join(str(d) for d in sorted(prefs.days)), prefs.servings),
         )
         self._db.commit()
+
+    def rules(self, user_id: int) -> list[Rule]:
+        rows = self._db.execute(
+            "SELECT id, tag, min_count, max_count, days FROM plan_rules WHERE discord_user_id = ? ORDER BY id",
+            (user_id,),
+        ).fetchall()
+        return [Rule(tag, lo, hi, tuple(int(d) for d in days.split(",") if d != ""), id_)
+                for id_, tag, lo, hi, days in rows]
+
+    def add_rule(self, user_id: int, rule: Rule) -> Rule:
+        cur = self._db.execute(
+            "INSERT INTO plan_rules (discord_user_id, tag, min_count, max_count, days) VALUES (?, ?, ?, ?, ?)",
+            (user_id, rule.tag, rule.min, rule.max, ",".join(str(d) for d in sorted(rule.days))),
+        )
+        self._db.commit()
+        return Rule(rule.tag, rule.min, rule.max, rule.days, cur.lastrowid)
+
+    def remove_rule(self, user_id: int, rule_id: int) -> bool:
+        cur = self._db.execute("DELETE FROM plan_rules WHERE id = ? AND discord_user_id = ?", (rule_id, user_id))
+        self._db.commit()
+        return cur.rowcount > 0
 
     def close(self) -> None:
         self._db.close()

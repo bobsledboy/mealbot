@@ -147,6 +147,9 @@ class MealieClient:
         data = await self._request("GET", "/users/self/ratings")
         return {r["recipeId"]: r["rating"] for r in data["ratings"] if r.get("rating")}
 
+    async def all_tags(self) -> list[dict]:
+        return await self._get_all("/organizers/tags")
+
     async def get_or_create_tag(self, name: str) -> dict:
         for tag in await self._get_all("/organizers/tags", {"search": name}):
             if tag["name"].lower() == name.lower():
