@@ -64,3 +64,115 @@ def test_parse_days():
     assert parse_days("sun, Tue thursday") == (0, 2, 4)
     assert parse_days("weekdays") == (1, 2, 3, 4, 5)
     assert parse_days("all") == tuple(range(7))
+
+
+# ---- tag rules ----------------------------------------------------------------------------
+
+from mealbot.planner.generate import find_misses, pick_for_day, pick_week_with_rules  # noqa: E402
+from mealbot.planner.rules import Rule  # noqa: E402
+from mealbot.state import State  # noqa: E402
+
+
+def tagged(spec):
+    """{"fish": ["a", "b"], ...} style: name -> tags."""
+    return [Candidate(n, n, n, 4, tags=frozenset(t)) for n, t in spec]
+
+
+def pool():
+    return tagged([(f"fish{i}", {"fish"}) for i in range(2)] + [(f"slow{i}", {"slow"}) for i in range(3)]
+                  + [(f"plain{i}", set()) for i in range(6)])
+
+
+def test_exactly_one_fish_night():
+    rule = Rule("fish", 1, 1)
+    rng = random.Random(5)
+    for _ in range(100):
+        picks, misses = pick_week_with_rules(pool(), [0, 1, 2, 3, 4], [rule], rng)
+        assert not misses
+        assert sum("fish" in c.tags for c in picks.values()) == 1
+
+
+def test_nothing_slow_on_weekdays_but_weekends_ok():
+    rule = Rule("slow", 0, 0, (1, 2, 3, 4, 5))
+    rng = random.Random(6)
+    for _ in range(100):
+        picks, misses = pick_week_with_rules(pool(), list(range(7)), [rule], rng)
+        assert not misses
+        assert all("slow" not in picks[d].tags for d in range(1, 6))
+
+
+def test_no_repeats_with_rules():
+    picks, _ = pick_week_with_rules(pool(), list(range(7)), [Rule("fish", 1, None)], random.Random(7))
+    ids = [c.id for c in picks.values()]
+    assert len(ids) == len(set(ids))
+
+
+def test_unmeetable_rule_still_gives_a_plan_and_reports_the_miss():
+    picks, misses = pick_week_with_rules(cands(5), [0, 1, 2], [Rule("fish", 1, 1)], random.Random(8))
+    assert all(picks.values())
+    assert len(misses) == 1 and misses[0].available == 0
+    assert "no saved recipes are tagged" in misses[0].text()
+
+
+def test_too_few_tagged_recipes():
+    _, misses = pick_week_with_rules(pool(), list(range(5)), [Rule("fish", 3, None)], random.Random(9))
+    assert len(misses) == 1 and misses[0].count == 2
+    assert "only 2 saved" in misses[0].text()
+
+
+def test_max_unavoidable_when_everything_is_tagged():
+    all_slow = tagged([(f"s{i}", {"slow"}) for i in range(4)])
+    picks, misses = pick_week_with_rules(all_slow, [1, 2], [Rule("slow", 0, 0, (1, 2))], random.Random(1))
+    assert all(picks.values()) and len(misses) == 1 and misses[0].count == 2
+
+
+def test_rule_ignored_when_no_planned_day_matches():
+    picks = {1: pool()[0], 2: pool()[1]}
+    assert find_misses(picks, [Rule("slow", 1, 1, (0, 6))], pool()) == []
+
+
+def test_no_rules_behaves_as_before():
+    picks, misses = pick_week_with_rules(cands(3), [0, 1, 2, 3, 4], [], random.Random(1))
+    assert misses == [] and [c for c in picks.values() if c] and list(picks.values()).count(None) == 2
+    fresh = cands(5, recent={"0", "1", "2"})
+    for _ in range(30):
+        p, _ = pick_week_with_rules(fresh, [0, 1], [], random.Random())
+        assert {c.id for c in p.values()} == {"3", "4"}
+
+
+def test_rules_still_prefer_fresh_recipes():
+    c = tagged([("f0", {"fish"}), ("f1", {"fish"}), ("p0", set()), ("p1", set()), ("p2", set())])
+    c[0] = Candidate("f0", "f0", "f0", 4, recent=True, tags=frozenset({"fish"}))
+    for _ in range(30):
+        picks, _ = pick_week_with_rules(c, [0, 1], [Rule("fish", 1, 1)], random.Random())
+        assert "f1" in {x.id for x in picks.values()}
+
+
+def test_swap_keeps_the_rule_met():
+    rule = Rule("fish", 1, 1)
+    rng = random.Random(3)
+    c = pool()
+    for _ in range(50):
+        picks, _ = pick_week_with_rules(c, [0, 1, 2], [rule], rng)
+        day = next(d for d, x in picks.items() if "fish" in x.tags)
+        others = {d: x for d, x in picks.items() if d != day}
+        used = {x.id for x in picks.values()}
+        new = pick_for_day([x for x in c if x.id not in used], others, day, [rule], rng)
+        assert new is not None and "fish" in new.tags
+
+
+def test_rules_persist_per_user(tmp_path):
+    state = State(tmp_path / "s.db", 4)
+    r = state.add_rule(1, Rule("fish", 1, 1))
+    state.add_rule(2, Rule("slow", 0, 0, (1, 2)))
+    assert state.rules(1) == [r] and r.id is not None
+    assert state.rules(2)[0].days == (1, 2)
+    assert not state.remove_rule(2, r.id)  # someone else's rule
+    assert state.remove_rule(1, r.id) and state.rules(1) == []
+
+
+def test_rule_descriptions():
+    assert Rule("fish", 1, 1).describe() == "Exactly 1 “fish” dinner"
+    assert Rule("slow", 0, 0, (1, 2, 3, 4, 5)).describe() == "No “slow” dinners on weekdays"
+    assert Rule("pasta", 0, 2).describe() == "At most 2 “pasta” dinners"
+    assert Rule("veg", 2, None, (0, 6)).describe() == "At least 2 “veg” dinners on weekends"

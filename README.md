@@ -13,6 +13,7 @@ Mealie stores everything: recipes, ratings, notes, meal plans, shopping lists an
 | `/recipe search` · `show` · `rate` · `note` · `made` · `tag` · `delete` | Manage recipes |
 | `/plan week` | Pick days (your defaults are preselected), get a draft, 🔁 swap days, confirm into Mealie |
 | `/plan show` · `set` · `clear` · `defaults` | View or adjust the plan; set your default days and servings |
+| `/plan rules` · `rule-add` · `rule-remove` | Optional rules by Mealie tag, e.g. exactly 1 `fish` night a week, or never `slow` on weekdays. A rule that can't be met is reported, not fatal |
 | `/list make [rebuild]` | Build the week's shopping list from the plan (scaled, merged, staples skipped) |
 | `/list show` · `add-recipe` · `remove-recipe` · `clear-checked` | Shopping list; tick items in the message's menu |
 | `/staples add` · `remove` · `list` | Foods you always have, which are left off lists |

@@ -22,6 +22,8 @@ HELP = """\
 `/plan week` — pick days, get a draft, swap meals, confirm
 `/plan show` · `/plan set day recipe servings` · `/plan clear`
 `/plan defaults [days] [servings]`
+`/plan rules` · `/plan rule-add tag kind [count] [days]` · `/plan rule-remove`
+(e.g. one fish night, no slow meals on weekdays)
 
 **Shopping list**
 `/list make [rebuild]` — from the week's plan

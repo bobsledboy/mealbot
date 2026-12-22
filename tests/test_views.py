@@ -85,6 +85,23 @@ async def test_make_list_button_round_trip():
     assert m and m["start"] == "2026-12-27"
 
 
+async def test_plan_draft_reports_rule_misses_and_swap_keeps_rules():
+    from mealbot.planner.rules import Rule
+
+    cands = [Candidate(str(i), f"r{i}", f"Recipe {i}", 2, tags=frozenset({"fish"}) if i < 2 else frozenset())
+             for i in range(8)]
+    s = PlanSession(fake_bot(), 1, dt.date(2026, 12, 27), UserPrefs((0, 1, 2), 4), cands, "home",
+                    [Rule("fish", 1, 1)])
+    s.days = {0, 1, 2}  # the picker opens empty
+    s.generate()
+    fields = {f.name: f.value for f in s.embed().fields}
+    assert fields["Rules"].startswith("All 1 rule(s) met")
+    day = next(d for d, c in s.picks.items() if "fish" in c.tags)
+    s.swap(day)
+    assert "fish" in s.picks[day].tags  # the only fish night stays a fish night
+    s.rules = [Rule("pie", 1, 1)]
+    assert "Rules not met" in {f.name for f in s.embed().fields}
+
 class FakeMealie:
     def __init__(self, sl):
         self.sl, self.updated = sl, []

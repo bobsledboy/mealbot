@@ -17,6 +17,7 @@ from mealbot.cogs.common import (
     today,
 )
 from mealbot.planner.generate import Candidate
+from mealbot.planner.rules import Rule, norm_tag
 from mealbot.planner.service import (
     PlannedDinner,
     dinners,
@@ -50,6 +51,40 @@ def parse_days(text: str) -> tuple[int, ...]:
     return tuple(sorted(days))
 
 
+RULE_KINDS = [
+    app_commands.Choice(name="exactly", value="exactly"),
+    app_commands.Choice(name="at least", value="at least"),
+    app_commands.Choice(name="at most", value="at most"),
+    app_commands.Choice(name="never (none)", value="never"),
+]
+
+
+def build_rule(tag: str, kind: str, count: int, days: tuple[int, ...]) -> Rule:
+    tag = norm_tag(tag)
+    if kind == "never":
+        return Rule(tag, 0, 0, days)
+    if kind == "exactly":
+        return Rule(tag, count, count, days)
+    if kind == "at least":
+        return Rule(tag, count, None, days)
+    return Rule(tag, 0, count, days)
+
+
+async def tag_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    try:
+        tags = await bot_of(interaction).mealie.all_tags()
+    except Exception:  # autocomplete must never raise
+        return []
+    names = sorted(t["name"] for t in tags)
+    return [app_commands.Choice(name=n, value=n) for n in names if current.lower() in n.lower()][:25]
+
+
+async def rule_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    rules = bot_of(interaction).state.rules(interaction.user.id)
+    return [app_commands.Choice(name=r.describe()[:100], value=str(r.id)) for r in rules
+            if current.lower() in r.describe().lower()][:25]
+
+
 class Plan(commands.GroupCog, group_name="plan", group_description="Weekly dinner plans"):
     @app_commands.command(description="Plan this coming week's dinners")
     @app_commands.describe(week="Which week (default: the coming Sunday-Saturday)")
@@ -66,7 +101,8 @@ class Plan(commands.GroupCog, group_name="plan", group_description="Weekly dinne
         if old := bot.plan_sessions.pop(interaction.user.id, None):
             old.stop()
         session = PlanSession(bot, interaction.user.id, start, bot.state.prefs(interaction.user.id), candidates,
-                              await group_slug(bot))
+                              await group_slug(bot),
+                              bot.state.rules(interaction.user.id))
         existing = await dinners(bot.mealie, start)
         content = (f"Note: {len(existing)} dinner(s) are already planned that week. Confirming replaces the "
                    "ones on the days you pick." if existing else None)
@@ -171,6 +207,47 @@ class Plan(commands.GroupCog, group_name="plan", group_description="Weekly dinne
         day_text = ", ".join(DAY_NAMES[d] for d in prefs.days) or "none"
         await interaction.response.send_message(
             f"Default days: **{day_text}** · Default servings: **{prefs.servings}**", ephemeral=True)
+
+    @app_commands.command(name="rules", description="Show your plan rules (e.g. one fish night a week)")
+    async def rules(self, interaction: discord.Interaction) -> None:
+        rules = bot_of(interaction).state.rules(interaction.user.id)
+        if not rules:
+            text = ("You have no plan rules, so plans are picked at random. Add one with `/plan rule-add`, e.g. "
+                    "tag `fish`, exactly 1.")
+        else:
+            text = ("**Your plan rules** (applied by `/plan week`; tags are the ones on your Mealie recipes)\n"
+                    + "\n".join(f"• {r.describe()}" for r in rules)
+                    + "\nRemove one with `/plan rule-remove`.")
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @app_commands.command(name="rule-add", description="Add a plan rule, e.g. exactly 1 dinner tagged fish")
+    @app_commands.autocomplete(tag=tag_autocomplete)
+    @app_commands.choices(kind=RULE_KINDS)
+    @app_commands.describe(tag="A Mealie tag, e.g. fish or slow", kind="How many dinners a week",
+                           count="The number (ignored for 'never'; default 1)",
+                           days="Only count these days, e.g. 'weekdays' or 'sat, sun' (default: every day)")
+    async def rule_add(self, interaction: discord.Interaction, tag: str, kind: app_commands.Choice[str],
+                       count: app_commands.Range[int, 0, 7] = 1, days: str = "all") -> None:
+        try:
+            day_set = parse_days(days)
+        except ValueError as e:
+            await interaction.response.send_message(f"I don't know the day “{e}”.", ephemeral=True)
+            return
+        if not day_set:
+            await interaction.response.send_message("Pick at least one day.", ephemeral=True)
+            return
+        bot = bot_of(interaction)
+        rule = bot.state.add_rule(interaction.user.id, build_rule(tag, kind.value, count, day_set))
+        known = {norm_tag(t["name"]) for t in await bot.mealie.all_tags()}
+        note = "" if rule.tag in known else (f"\n⚠️ No tag called “{rule.tag}” exists in Mealie yet, so no recipe "
+                                             "matches until you tag some.")
+        await interaction.response.send_message(f"Added: **{rule.describe()}**{note}", ephemeral=True)
+
+    @app_commands.command(name="rule-remove", description="Remove a plan rule")
+    @app_commands.autocomplete(rule=rule_autocomplete)
+    async def rule_remove(self, interaction: discord.Interaction, rule: str) -> None:
+        ok = rule.isdigit() and bot_of(interaction).state.remove_rule(interaction.user.id, int(rule))
+        await interaction.response.send_message("Removed." if ok else "I couldn't find that rule.", ephemeral=True)
 
 
 class ConfirmClear(discord.ui.View):
