@@ -173,7 +173,7 @@ mealbot/
   - `/mnt/user/appdata/mealie` holds recipes, images and Mealie's built-in backups.
   - `/mnt/user/appdata/mealbot` holds `state.db`.
   - The Appdata Backup plugin covers both. A `/backup` command that triggers a Mealie backup can come later.
-- **Install on Unraid:** either the Compose Manager plugin with `compose.yaml`, or two templates: Mealie from Community Apps plus `mealbot.xml`.
+- **Install on Unraid:** either the Compose Manager plugin with `compose.yaml`, or two templates: a Mealie template pasted from the terminal (see `docs/unraid.md`) plus `mealbot.xml`.
 - **Updates:** pull the new `:latest` tag, or pin a `vX.Y.Z` tag.
 
 ## 7. Build phases (each ends deployable)
